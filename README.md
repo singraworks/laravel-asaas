@@ -3,9 +3,9 @@
 [![CI](https://github.com/singraworks/laravel-asaas/actions/workflows/ci.yml/badge.svg)](https://github.com/singraworks/laravel-asaas/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/packagist/dt/singraworks/laravel-asaas)](https://packagist.org/packages/singraworks/laravel-asaas)
 
-A typed Laravel SDK for the [Asaas](https://www.asaas.com) payments API. Requests and responses are value objects, not arrays, so PHPStan checks a call against the API before it runs.
+A typed Laravel SDK for the [Asaas](https://www.asaas.com) payments API. Requests and responses are objects, not arrays, so PHPStan checks a call against the API before it runs, and every failure is an exception you can catch by name.
 
-> **Status:** scaffold only. The client design is under discussion, and the package exposes no API yet.
+> **Status:** early. Only the Customers resource exists so far; the rest of the API follows the same shape.
 
 ## Install
 
@@ -14,6 +14,99 @@ composer require singraworks/laravel-asaas
 ```
 
 > Requires **PHP 8.4+** and **Laravel 12+**. The service provider is discovered automatically.
+
+Set the key in `.env`. Asaas keys carry their environment in the prefix (`$aact_prod_` or `$aact_hmlg_`), and the package follows it, so there is nothing else to set:
+
+```dotenv
+ASAAS_API_KEY=$aact_hmlg_...
+```
+
+Asaas requires a `User-Agent` on accounts created after June 2024; the package sends `APP_NAME/1.0` unless `ASAAS_USER_AGENT` says otherwise. To change timeouts, retries, or to name extra accounts, publish the config:
+
+```bash
+php artisan vendor:publish --tag=asaas-config
+```
+
+## Use
+
+One method per Asaas resource, one object per request and response.
+
+```php
+use SingraWorks\LaravelAsaas\Data\CreateCustomer;
+use SingraWorks\LaravelAsaas\Data\CustomerFilters;
+use SingraWorks\LaravelAsaas\Data\UpdateCustomer;
+use SingraWorks\LaravelAsaas\Facades\Asaas;
+
+$customer = Asaas::customers()->create(new CreateCustomer(
+    name: 'Ana Souza',
+    cpfCnpj: '24971563792',
+    email: 'ana@example.com',
+));
+
+$customer->id;            // 'cus_000005401844'
+$customer->personType;    // PersonType::Individual
+$customer->dateCreated;   // DateTimeImmutable
+
+Asaas::customers()->find($customer->id);
+Asaas::customers()->update($customer->id, new UpdateCustomer(mobilePhone: '11999999999'));
+Asaas::customers()->delete($customer->id);
+Asaas::customers()->restore($customer->id);
+```
+
+A request object sends only the fields you set. `UpdateCustomer` leaves the rest untouched on the Asaas side, exactly as the API's `PUT` does.
+
+### Lists
+
+`list()` returns one page with Asaas's envelope around it. `cursor()` returns a `LazyCollection` that fetches the next page only when the previous one has been consumed.
+
+```php
+$page = Asaas::customers()->list(new CustomerFilters(groupName: 'vip'), limit: 50, offset: 100);
+$page->items;        // list<Customer>
+$page->totalCount;   // across every page
+$page->hasMore;
+
+foreach (Asaas::customers()->cursor(new CustomerFilters(email: 'ana@example.com')) as $customer) {
+    // ...
+}
+```
+
+### Other accounts
+
+`withApiKey()` takes any key and follows its prefix; pass an `Environment` for a key without one. `for()` reaches an account named under `asaas.accounts` in the config. Both return a new client and leave the default one alone.
+
+```php
+use SingraWorks\LaravelAsaas\Environment;
+
+Asaas::withApiKey($tenant->asaas_key)->customers()->find($id);
+Asaas::withApiKey('legacy-key', Environment::Production)->customers()->find($id);
+Asaas::for('tenant-a')->customers()->find($id);
+```
+
+### Errors
+
+Every exception implements `AsaasException`. A failed response throws a `RequestFailed` subclass named after the status, carrying the `Response`:
+
+| Status | Exception | Also |
+|---|---|---|
+| 400 | `ValidationFailed` | `errors()` lists Asaas's `code` and `description` pairs |
+| 401 | `Unauthenticated` | |
+| 403 | `Forbidden` | a GET with a body also lands here, on Asaas's side |
+| 404 | `NotFound` | |
+| 429 | `RateLimited` | `retryAfter()` reads `RateLimit-Reset`, in seconds |
+| 5xx | `ServerError` | |
+| other | `UnexpectedResponse` | |
+
+A dropped connection is retried as `asaas.retry` says; a failed response is not, so the caller decides.
+
+Before any request leaves, `InvalidApiKey` reports a missing key, a key whose prefix contradicts the named environment, or a key with no known prefix and no environment given. `UnknownAccount` reports a `for()` name that is not in the config.
+
+### Testing your application
+
+The package uses Laravel's HTTP client, so `Http::fake()` works as it does anywhere else:
+
+```php
+Http::fake(['https://api-sandbox.asaas.com/v3/customers' => Http::response(['id' => 'cus_1', 'name' => 'Ana', 'dateCreated' => '2026-10-10'])]);
+```
 
 ## Development
 
@@ -26,7 +119,7 @@ composer test:mutate    # mutation testing
 composer ci:check       # what CI runs
 ```
 
-Thresholds are in [`composer.json`](composer.json). Coverage needs [pcov](https://github.com/krakjoe/pcov) or Xdebug. CI runs the gate for every pairing of PHP 8.4 or 8.5 with Laravel 12 or 13, each against both the lowest and the highest dependency sets.
+Thresholds are in [`composer.json`](composer.json). Coverage needs [pcov](https://github.com/krakjoe/pcov) or Xdebug. CI runs the gate for every pairing of PHP 8.4 or 8.5 with Laravel 12 or 13, each against both the lowest and the highest dependency sets. Domain terms are in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## License
 

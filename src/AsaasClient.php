@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SingraWorks\LaravelAsaas;
+
+use SensitiveParameter;
+use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
+use SingraWorks\LaravelAsaas\Resources\Customers;
+
+/**
+ * Entry point: one resource per Asaas API section, on the default account
+ * or on another one chosen with `withApiKey` or `for`.
+ */
+final readonly class AsaasClient
+{
+    /**
+     * @param array<string, array{api_key?: null|string, environment?: null|string}> $accounts the `asaas.accounts` config
+     */
+    public function __construct(
+        private Connection $connection,
+        private array $accounts = [],
+    ) {}
+
+    public function withApiKey(#[SensitiveParameter] string $apiKey, ?Environment $environment = null): self
+    {
+        return new self($this->connection->withApiKey($apiKey, $environment), $this->accounts);
+    }
+
+    /**
+     * A named account from `asaas.accounts`.
+     *
+     * @throws UnknownAccount
+     */
+    public function for(string $account): self
+    {
+        if (! isset($this->accounts[$account])) {
+            throw UnknownAccount::named($account);
+        }
+
+        $settings = $this->accounts[$account];
+        $environment = $settings['environment'] ?? null;
+
+        return $this->withApiKey(
+            $settings['api_key'] ?? '',
+            $environment === null ? null : Environment::from($environment),
+        );
+    }
+
+    public function customers(): Customers
+    {
+        return new Customers($this->connection);
+    }
+}

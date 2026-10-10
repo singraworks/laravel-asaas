@@ -1,0 +1,51 @@
+# laravel-asaas
+
+The words this package uses for the Asaas API inside a Laravel application. Asaas's own objects (customer, payment, subscription) keep Asaas's names and are not redefined here.
+
+## Language
+
+### Access
+
+**Client**:
+The entry point, `AsaasClient`, behind the `Asaas` facade. Hands out one resource per API section and new clients for other keys.
+_Avoid_: SDK, gateway, service
+
+**Connection**:
+One API key against one environment, plus the HTTP settings every request from it shares. Resources send through it and never see the HTTP client.
+_Avoid_: transport, adapter, http
+
+**Environment**:
+`Production` or `Sandbox`. Asaas issues a key per environment, with the environment in its prefix, and rejects a key used against the other one.
+_Avoid_: mode, stage, homolog (Asaas's own word for sandbox, kept only in the `$aact_hmlg_` prefix)
+
+**Account**:
+A key the client can switch to: the default one from config, one passed to `withApiKey()`, or a named one under `asaas.accounts` reached with `for()`. An Asaas subaccount is an account here once its key is configured.
+_Avoid_: tenant (that is the application's word), connection (see above)
+
+### Calls
+
+**Resource**:
+A class carrying one section of the API, named as the API names it: `Customers` for `/customers`. Methods map one to one onto endpoints.
+_Avoid_: repository, service, endpoint (that is the URL)
+
+**Request object**:
+What a resource method takes for a body or a query string: `CreateCustomer`, `UpdateCustomer`, `CustomerFilters`. A field left `Optional` is not sent.
+_Avoid_: DTO, payload (that is the array it becomes), params
+
+**Response object**:
+What a resource method returns, built from Asaas's JSON: `Customer`. A field Asaas left out is null.
+_Avoid_: model (that is Eloquent's word), entity, resource
+
+**Page**:
+One page of a list, with Asaas's envelope: items, `totalCount`, `hasMore`, `limit`, `offset`. `list()` returns one; `cursor()` walks them all lazily.
+_Avoid_: paginator, collection (that is the LazyCollection the cursor returns)
+
+### Failure
+
+**Request failed**:
+Asaas answered with a failure status. One exception per documented status, all under `RequestFailed`, all carrying the response.
+_Avoid_: API error (see below), HTTP exception
+
+**API error**:
+One `code` and `description` pair from the `errors` list Asaas sends with a 400. A `ValidationFailed` carries several.
+_Avoid_: validation error (Laravel's validator has that word), message
