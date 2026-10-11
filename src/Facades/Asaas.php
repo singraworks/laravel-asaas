@@ -9,6 +9,7 @@ use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Environment;
 use SingraWorks\LaravelAsaas\Resources\Customers;
 use SingraWorks\LaravelAsaas\Resources\Payments;
+use SingraWorks\LaravelAsaas\Resources\Subscriptions;
 use SingraWorks\LaravelAsaas\Resources\Webhooks;
 
 /**
@@ -16,6 +17,7 @@ use SingraWorks\LaravelAsaas\Resources\Webhooks;
  * @method static AsaasClient for(string $account)
  * @method static Customers customers()
  * @method static Payments payments()
+ * @method static Subscriptions subscriptions()
  * @method static Webhooks webhooks()
  *
  * @see AsaasClient

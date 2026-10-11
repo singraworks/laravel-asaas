@@ -5,7 +5,7 @@
 
 A typed Laravel SDK for the [Asaas](https://www.asaas.com) payments API. Requests and responses are objects, not arrays, so PHPStan checks a call against the API before it runs, and every failure is an exception you can catch by name.
 
-> **Status:** early. Customers, Payments (boleto and Pix) and Webhooks exist so far; the rest of the API follows the same shape.
+> **Status:** early. Customers, Payments (boleto and Pix), Subscriptions and Webhooks exist so far; the rest of the API follows the same shape.
 
 ## Install
 
@@ -104,6 +104,33 @@ Asaas::payments()->delete($payment->id);
 
 `UpdatePayment` always carries `billingType`, `value` and `dueDate`, because Asaas asks for them on every update. `PaymentFilters` turns `dueDateFrom`/`dueDateTo` and the other range pairs into Asaas's `dueDate[ge]`/`dueDate[le]`.
 
+### Subscriptions
+
+A subscription generates one payment per cycle, by boleto, Pix or `Undefined`; card subscriptions are not taken yet, though a `CreditCard` one made here is paid through the invoice link. Asaas generates the first payment as the subscription is created.
+
+```php
+use SingraWorks\LaravelAsaas\Data\CreateSubscription;
+use SingraWorks\LaravelAsaas\Data\UpdateSubscription;
+use SingraWorks\LaravelAsaas\Enums\SubscriptionCycle;
+use SingraWorks\LaravelAsaas\Enums\SubscriptionStatus;
+
+$subscription = Asaas::subscriptions()->create(new CreateSubscription(
+    customer: $customer->id,
+    billingType: BillingType::Pix,
+    value: 49.90,
+    nextDueDate: new DateTimeImmutable('+7 days'),
+    cycle: SubscriptionCycle::Monthly,
+    maxPayments: 12,                                // or endDate:, or neither to run until removed
+));
+
+Asaas::subscriptions()->payments($subscription->id);           // the payments it generated, one page
+Asaas::subscriptions()->update($subscription->id, new UpdateSubscription(value: 59.90, updatePendingPayments: true));
+Asaas::subscriptions()->update($subscription->id, new UpdateSubscription(status: SubscriptionStatus::Inactive));
+Asaas::subscriptions()->delete($subscription->id);
+```
+
+`UpdateSubscription` sends only what you set. A change reaches the payments generated from then on; `updatePendingPayments: true` carries it to the pending ones already generated. `SubscriptionFilters` leaves removed subscriptions out unless `includeDeleted` or `deletedOnly` asks for them.
+
 #### Dates
 
 Asaas keeps every date in São Paulo time and sends none with a zone, so the package parses what comes back in `AsaasClient::TIMEZONE` (`America/Sao_Paulo`); `setTimezone()` on the result if you want another one. On the way out a date is sent as the calendar day the object says it is, so an explicit `new DateTimeImmutable('2026-10-15')` means October 15 whatever your app's zone. A *relative* date is the one to watch: Asaas checks "not before today" and "not after today" against its own clock, so build it in Asaas's zone:
@@ -181,7 +208,7 @@ php artisan migrate
 Then register the endpoint on Asaas, with the same secret:
 
 ```bash
-php artisan asaas:webhook                   # registers route('asaas.webhook') for every PAYMENT_* event
+php artisan asaas:webhook                   # registers route('asaas.webhook') for every PAYMENT_* and SUBSCRIPTION_* event
 php artisan asaas:webhook --url=https://abc.ngrok.app/asaas/webhook --event=PAYMENT_RECEIVED --event=PAYMENT_OVERDUE
 ```
 
@@ -208,7 +235,7 @@ final class RecordPayment
 }
 ```
 
-The endpoint checks the `asaas-access-token` header, stores the event in `asaas_received_webhooks`, answers 200, and queues a job that dispatches `WebhookReceived` (on `asaas.webhooks.queue`, or your default queue). A redelivery of an event already stored is answered 200 and ignored. Leave your listener synchronous: it already runs on a worker, and the job can only record whether listeners ran if they run inside it. A listener with `ShouldQueue` counts as processed the moment it is queued. `$webhook->payment()` maps the payload into a `Payment` only when you call it, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. The payment in a delivery is the payment as it stood when Asaas sent it, not when the event happened: a `PAYMENT_CREATED` delivered after a quick delete already says `deleted: true`. Take the event type as what happened, and the payload as the latest state. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
+The endpoint checks the `asaas-access-token` header, stores the event in `asaas_received_webhooks`, answers 200, and queues a job that dispatches `WebhookReceived` (on `asaas.webhooks.queue`, or your default queue). A redelivery of an event already stored is answered 200 and ignored. Leave your listener synchronous: it already runs on a worker, and the job can only record whether listeners ran if they run inside it. A listener with `ShouldQueue` counts as processed the moment it is queued. `$webhook->payment()` maps the payload into a `Payment` only when you call it, and `$webhook->subscription()` into a `Subscription` for the `SUBSCRIPTION_*` events, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. The payment in a delivery is the payment as it stood when Asaas sent it, not when the event happened: a `PAYMENT_CREATED` delivered after a quick delete already says `deleted: true`. Take the event type as what happened, and the payload as the latest state. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
 
 #### What arrived, and what failed
 

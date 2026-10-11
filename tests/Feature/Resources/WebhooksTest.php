@@ -91,7 +91,7 @@ it('registers a URL once: creating, then updating what it finds there', function
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && $request->url() === TestCase::SANDBOX.'/webhooks'
-        && count($request['events']) === count(EventType::payments()));
+        && count($request['events']) === count(EventType::defaults()));
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
         && $request->url() === TestCase::SANDBOX.'/webhooks/bbf67496-1379-4b6d-a348-fd5fa229f1c'
         && $request['enabled'] === true

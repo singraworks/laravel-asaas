@@ -14,11 +14,11 @@ mutates(RegisterWebhook::class, AsaasClient::class);
 /**
  * @return list<string>
  */
-function paymentEventNames(): array
+function defaultEventNames(): array
 {
     return array_values(array_map(
         static fn (EventType $type): string => $type->value,
-        array_filter(EventType::cases(), static fn (EventType $type): bool => str_starts_with($type->value, 'PAYMENT_')),
+        array_filter(EventType::cases(), static fn (EventType $type): bool => str_starts_with($type->value, 'PAYMENT_') || str_starts_with($type->value, 'SUBSCRIPTION_')),
     ));
 }
 
@@ -49,7 +49,7 @@ it('creates the webhook for the route when Asaas has none for that URL', functio
             'name' => config('app.name'),
             'url' => 'http://localhost/asaas/webhook',
             'email' => 'ops@example.com',
-            'events' => paymentEventNames(),
+            'events' => defaultEventNames(),
             'authToken' => TestCase::WEBHOOK_TOKEN,
             'sendType' => 'SEQUENTIALLY',
             'enabled' => true,
@@ -72,7 +72,7 @@ it('updates the webhook Asaas already posts to that URL, and revives it', functi
         && $request->data() === [
             'name' => 'Orders',
             'email' => 'ops@example.com',
-            'events' => paymentEventNames(),
+            'events' => defaultEventNames(),
             'authToken' => TestCase::WEBHOOK_TOKEN,
             'sendType' => 'SEQUENTIALLY',
             'enabled' => true,

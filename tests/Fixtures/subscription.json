@@ -1,0 +1,24 @@
+{
+    "object": "subscription",
+    "id": "sub_VXJBYgP2u0eO",
+    "dateCreated": "2026-10-11",
+    "customer": "cus_0T1mdomVMi39",
+    "paymentLink": null,
+    "billingType": "PIX",
+    "cycle": "MONTHLY",
+    "value": 49.9,
+    "nextDueDate": "2026-11-10",
+    "endDate": null,
+    "description": "Pro plan",
+    "status": "ACTIVE",
+    "discount": {"value": 5.0, "dueDateLimitDays": 0, "type": "FIXED"},
+    "fine": {"value": 2.0},
+    "interest": {"value": 1.0},
+    "deleted": false,
+    "maxPayments": 12,
+    "externalReference": "plan-pro-42",
+    "checkoutSession": null,
+    "split": [
+        {"walletId": "7bafd95a-e783-4a62-9be1-23999af742c6", "fixedValue": 10.0, "percentualValue": null, "externalReference": null, "description": "Partner", "status": "ACTIVE", "disabledReason": null}
+    ]
+}

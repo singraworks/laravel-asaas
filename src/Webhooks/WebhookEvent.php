@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Data\Payment;
+use SingraWorks\LaravelAsaas\Data\Subscription;
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
 use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
@@ -77,6 +78,16 @@ final readonly class WebhookEvent
     public function payment(): Payment
     {
         return $this->resource('payment', Payment::from(...));
+    }
+
+    /**
+     * The subscription the event is about, for the SUBSCRIPTION_* events.
+     *
+     * @throws UnexpectedPayload
+     */
+    public function subscription(): Subscription
+    {
+        return $this->resource('subscription', Subscription::from(...));
     }
 
     private static function dateTime(mixed $value): ?DateTimeImmutable

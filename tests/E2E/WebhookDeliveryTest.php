@@ -4,9 +4,12 @@ declare(strict_types=1);
 use SingraWorks\BrFields\Documents\Cpf;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
 use SingraWorks\LaravelAsaas\Data\CreatePayment;
+use SingraWorks\LaravelAsaas\Data\CreateSubscription;
 use SingraWorks\LaravelAsaas\Data\Payment;
+use SingraWorks\LaravelAsaas\Data\Subscription;
 use SingraWorks\LaravelAsaas\Enums\BillingType;
 use SingraWorks\LaravelAsaas\Enums\EventType;
+use SingraWorks\LaravelAsaas\Enums\SubscriptionCycle;
 use SingraWorks\LaravelAsaas\Facades\Asaas;
 use SingraWorks\LaravelAsaas\Tests\E2E\Support\Receiver;
 use SingraWorks\LaravelAsaas\Tests\E2E\Support\Tunnel;
@@ -15,8 +18,8 @@ use SingraWorks\LaravelAsaas\Webhooks\WebhookRegistration;
 
 /**
  * The whole loop, for real: the package exposed through a tunnel, registered
- * on the sandbox, and the events Asaas posts back when a payment is created
- * and deleted. Needs cloudflared or ngrok on the machine; skips otherwise.
+ * on the sandbox, and the events Asaas posts back when a payment and a
+ * subscription are created and deleted. Needs cloudflared or ngrok on the machine; skips otherwise.
  */
 it('receives the events Asaas posts for a payment through a live tunnel', function (): void {
     $tunnel = Tunnel::available();
@@ -41,7 +44,7 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
             email: 'e2e@example.com',
             authToken: $receiver->webhookToken,
             name: 'E2E '.$reference,
-            events: [EventType::PaymentCreated, EventType::PaymentDeleted],
+            events: [EventType::PaymentCreated, EventType::PaymentDeleted, EventType::SubscriptionCreated, EventType::SubscriptionDeleted],
         ))->webhook->id;
 
         $customer = Asaas::customers()->create(new CreateCustomer(name: 'E2E '.$reference, cpfCnpj: Cpf::generate(), notificationDisabled: true));
@@ -57,12 +60,33 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
         ));
         Asaas::payments()->delete($payment->id);
 
+        $subscription = Asaas::subscriptions()->create(new CreateSubscription(
+            customer: $customer->id,
+            billingType: BillingType::Pix,
+            value: 5,
+            nextDueDate: new DateTimeImmutable('+7 days'),
+            cycle: SubscriptionCycle::Monthly,
+            description: 'E2E '.$reference,
+            externalReference: $reference,
+        ));
+        Asaas::subscriptions()->delete($subscription->id);
+
         $about = fn (string $event): array => array_values(array_filter(
             $receiver->events(),
             fn (array $received): bool => $received['event'] === $event && ($received['payload']['payment']['id'] ?? null) === $payment->id,
         ));
 
-        waitFor(fn (): bool => $about('PAYMENT_CREATED') !== [] && $about('PAYMENT_DELETED') !== [], seconds: 90, what: 'PAYMENT_CREATED and PAYMENT_DELETED to arrive');
+        $aboutSubscription = fn (string $event): array => array_values(array_filter(
+            $receiver->events(),
+            fn (array $received): bool => $received['event'] === $event && ($received['payload']['subscription']['id'] ?? null) === $subscription->id,
+        ));
+
+        waitFor(
+            fn (): bool => $about('PAYMENT_CREATED') !== [] && $about('PAYMENT_DELETED') !== []
+                && $aboutSubscription('SUBSCRIPTION_CREATED') !== [] && $aboutSubscription('SUBSCRIPTION_DELETED') !== [],
+            seconds: 90,
+            what: 'the payment and subscription events to arrive',
+        );
 
         $created = $about('PAYMENT_CREATED')[0];
         $deleted = $about('PAYMENT_DELETED')[0];
@@ -86,6 +110,14 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
         expect($mapped)->toBeInstanceOf(Payment::class)
             ->and($mapped->id)->toBe($payment->id)
             ->and($mapped->deleted)->toBeTrue();
+
+        foreach (['SUBSCRIPTION_CREATED', 'SUBSCRIPTION_DELETED'] as $event) {
+            $mappedSubscription = WebhookEvent::fromPayload($aboutSubscription($event)[0]['payload'])->subscription();
+
+            expect($mappedSubscription)->toBeInstanceOf(Subscription::class)
+                ->and($mappedSubscription->id)->toBe($subscription->id)
+                ->and($mappedSubscription->externalReference)->toBe($reference);
+        }
     } finally {
         if ($webhookId !== null) {
             Asaas::webhooks()->delete($webhookId);

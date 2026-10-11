@@ -25,7 +25,7 @@ final readonly class Webhooks extends Resource
      */
     public function register(WebhookRegistration $registration): Registration
     {
-        $events = $registration->events ?? EventType::payments();
+        $events = $registration->events ?? EventType::defaults();
         $existing = $this->forUrl($registration->url);
 
         if ($existing instanceof Webhook) {

@@ -10,6 +10,10 @@ The words this package uses for the Asaas API inside a Laravel application. Asaa
 Asaas's word for a charge (cobrança): one amount, one due date, one customer, settled by boleto, Pix or card. Kept as Asaas uses it, even where English would say charge.
 _Avoid_: charge, invoice, bill, billing (Asaas uses `billingType` only for the means of payment)
 
+**Subscription**:
+Asaas's recurring charge (assinatura): a template that generates one payment per cycle for a customer, until an end date, a number of payments, or removal.
+_Avoid_: plan (that is the application's product), recurrence, membership
+
 ### Access
 
 **Client**:

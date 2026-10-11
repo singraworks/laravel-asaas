@@ -10,7 +10,7 @@ use SingraWorks\LaravelAsaas\Enums\SendType;
 
 /**
  * What `Webhooks::register()` needs: where Asaas should post, the secret
- * it should echo, and which events. Without `events`, every PAYMENT_* type.
+ * it should echo, and which events. Without `events`, `EventType::defaults()`.
  */
 final readonly class WebhookRegistration
 {

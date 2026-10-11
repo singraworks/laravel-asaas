@@ -6,8 +6,8 @@ namespace SingraWorks\LaravelAsaas\Enums;
 
 /**
  * Every event a webhook can observe, as Asaas names them. The package maps
- * the `payment` object of the PAYMENT_* events; the others arrive with their
- * raw payload.
+ * the `payment` object of the PAYMENT_* events and the `subscription` object
+ * of the SUBSCRIPTION_* ones; the others arrive with their raw payload.
  */
 enum EventType: string
 {
@@ -137,15 +137,44 @@ enum EventType: string
     case PixAutomaticRecurringEligibilityUpdated = 'PIX_AUTOMATIC_RECURRING_ELIGIBILITY_UPDATED';
 
     /**
-     * Every PAYMENT_* type: what a webhook observes unless told otherwise.
+     * What a webhook observes unless told otherwise: the types whose
+     * payload the package maps, PAYMENT_* and SUBSCRIPTION_*.
+     *
+     * @return list<self>
+     */
+    public static function defaults(): array
+    {
+        return [...self::payments(), ...self::subscriptions()];
+    }
+
+    /**
+     * Every PAYMENT_* type.
      *
      * @return list<self>
      */
     public static function payments(): array
     {
+        return self::prefixed('PAYMENT_');
+    }
+
+    /**
+     * Every SUBSCRIPTION_* type.
+     *
+     * @return list<self>
+     */
+    public static function subscriptions(): array
+    {
+        return self::prefixed('SUBSCRIPTION_');
+    }
+
+    /**
+     * @return list<self>
+     */
+    private static function prefixed(string $prefix): array
+    {
         return array_values(array_filter(
             self::cases(),
-            static fn (self $type): bool => str_starts_with($type->value, 'PAYMENT_'),
+            static fn (self $type): bool => str_starts_with($type->value, $prefix),
         ));
     }
 }

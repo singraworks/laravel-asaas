@@ -8,6 +8,7 @@ use SensitiveParameter;
 use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
 use SingraWorks\LaravelAsaas\Resources\Customers;
 use SingraWorks\LaravelAsaas\Resources\Payments;
+use SingraWorks\LaravelAsaas\Resources\Subscriptions;
 use SingraWorks\LaravelAsaas\Resources\Webhooks;
 
 /**
@@ -65,6 +66,11 @@ final readonly class AsaasClient
     public function payments(): Payments
     {
         return new Payments($this->connection);
+    }
+
+    public function subscriptions(): Subscriptions
+    {
+        return new Subscriptions($this->connection);
     }
 
     public function webhooks(): Webhooks

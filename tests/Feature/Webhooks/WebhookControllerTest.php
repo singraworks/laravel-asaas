@@ -16,6 +16,7 @@ use SingraWorks\LaravelAsaas\Account;
 use SingraWorks\LaravelAsaas\AccountResolver;
 use SingraWorks\LaravelAsaas\ConfigAccountResolver;
 use SingraWorks\LaravelAsaas\Data\Payment;
+use SingraWorks\LaravelAsaas\Data\Subscription;
 use SingraWorks\LaravelAsaas\Enums\BillingType;
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Enums\PaymentStatus;
@@ -153,6 +154,17 @@ it('maps the payment only when asked, reading past fields the package does not k
         ->and($payment->lastInvoiceViewedDate->getTimezone()->getName())->toBe('America/Sao_Paulo')
         ->and($payment->lastBankSlipViewedDate)->toBeNull()
         ->and($payment->split)->toHaveCount(1);
+});
+
+it('maps the subscription of a SUBSCRIPTION_* event when asked', function (): void {
+    $webhook = WebhookEvent::fromPayload(['id' => 'evt_2', 'event' => 'SUBSCRIPTION_CREATED', 'subscription' => TestCase::fixture('subscription')]);
+
+    expect($webhook->type)->toBe(EventType::SubscriptionCreated)
+        ->and($webhook->subscription())->toBeInstanceOf(Subscription::class)
+        ->and($webhook->subscription()->id)->toBe('sub_VXJBYgP2u0eO');
+
+    expect(fn (): Subscription => WebhookEvent::fromPayload(TestCase::fixture('webhook-event'))->subscription())
+        ->toThrow(UnexpectedPayload::class, 'carries no "subscription" object');
 });
 
 it('acknowledges an event it cannot type, and says so when the payment is asked for', function (): void {
