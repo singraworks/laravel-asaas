@@ -52,7 +52,7 @@ final readonly class Customers extends Resource
      */
     public function list(?CustomerFilters $filters = null, ?int $limit = null, int $offset = 0): Page
     {
-        $query = $this->payload($filters ?? new CustomerFilters) + ['offset' => $offset];
+        $query = $this->query($filters ?? new CustomerFilters) + ['offset' => $offset];
 
         if ($limit !== null) {
             $query['limit'] = $limit;

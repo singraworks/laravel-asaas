@@ -286,12 +286,13 @@ it('lists one page, turning range filters into Asaas bounds', function (): void 
         billingType: BillingType::Boleto,
         status: PaymentStatus::Overdue,
         invoiceStatus: InvoiceStatus::Authorized,
+        anticipated: false,
         dueDateFrom: new DateTimeImmutable('2026-10-01'),
         dueDateTo: new DateTimeImmutable('2026-10-31'),
     ), limit: 10);
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
-        && $request->url() === TestCase::SANDBOX.'/payments?customer=cus_1&billingType=BOLETO&status=OVERDUE&invoiceStatus=AUTHORIZED&dueDate%5Bge%5D=2026-10-01&dueDate%5Ble%5D=2026-10-31&offset=0&limit=10');
+        && $request->url() === TestCase::SANDBOX.'/payments?customer=cus_1&billingType=BOLETO&status=OVERDUE&invoiceStatus=AUTHORIZED&anticipated=false&dueDate%5Bge%5D=2026-10-01&dueDate%5Ble%5D=2026-10-31&offset=0&limit=10');
 
     expect($page)->toBeInstanceOf(Page::class)
         ->and($page->items[0])->toBeInstanceOf(Payment::class)

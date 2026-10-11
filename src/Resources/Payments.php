@@ -113,7 +113,7 @@ final readonly class Payments extends Resource
      */
     public function list(?PaymentFilters $filters = null, ?int $limit = null, int $offset = 0): Page
     {
-        $query = $this->payload($filters ?? new PaymentFilters) + ['offset' => $offset];
+        $query = $this->query($filters ?? new PaymentFilters) + ['offset' => $offset];
 
         if ($limit !== null) {
             $query['limit'] = $limit;

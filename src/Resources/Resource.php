@@ -10,7 +10,7 @@ use Spatie\LaravelData\Data;
 
 /**
  * What every resource shares: the connection it sends through, and the way
- * a request object becomes a body or query string.
+ * a request object becomes a body or a query string.
  */
 abstract readonly class Resource
 {
@@ -39,6 +39,20 @@ abstract readonly class Resource
         }
 
         return $payload;
+    }
+
+    /**
+     * The filters a request object has set, as a query string takes them:
+     * `true` and `false` spelled out, where PHP would send `1` and `0`.
+     *
+     * @return array<string, mixed>
+     */
+    protected function query(Data $filters): array
+    {
+        return array_map(
+            static fn (mixed $value): mixed => is_bool($value) ? ($value ? 'true' : 'false') : $value,
+            $this->payload($filters),
+        );
     }
 
     private static function scalars(mixed $value): mixed
