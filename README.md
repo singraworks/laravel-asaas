@@ -94,9 +94,19 @@ Every exception implements `AsaasException`. A failed response throws a `Request
 | 404 | `NotFound` | |
 | 429 | `RateLimited` | `retryAfter()` reads `RateLimit-Reset`, in seconds |
 | 5xx | `ServerError` | |
-| other | `UnexpectedResponse` | |
+| other | `UnexpectedResponse` | also a 2xx whose body the package cannot read; `getPrevious()` says why |
 
 A dropped connection is retried as `asaas.retry` says; a failed response is not, so the caller decides.
+
+### Debugging
+
+Set `ASAAS_LOG_CHANNEL` to a channel from `config/logging.php` and the package writes one `debug` line per request with the method, path, status and duration. A failed response, or a successful one the package cannot read, also carries the raw body:
+
+```
+asaas.DEBUG: Asaas GET customers/cus_1 404 {"method":"GET","path":"customers/cus_1","status":404,"duration_ms":212,"body":"{\"errors\":[...]}"}
+```
+
+Every line is `debug`: the exception that follows is how the package says something went wrong, and the channel's `level` is where you decide how much of the trace to keep. Bodies hold customer data, so give the channel the retention that data deserves. The API key and request bodies are never logged.
 
 Before any request leaves, `InvalidApiKey` reports a missing key, a key whose prefix contradicts the named environment, or a key with no known prefix and no environment given. `UnknownAccount` reports a `for()` name that is not in the config.
 

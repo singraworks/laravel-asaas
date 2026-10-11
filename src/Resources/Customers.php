@@ -27,17 +27,17 @@ final readonly class Customers
 
     public function create(CreateCustomer $customer): Customer
     {
-        return Customer::from($this->connection->post('customers', $this->payload($customer))->json());
+        return $this->connection->post('customers', $this->payload($customer), Customer::from(...));
     }
 
     public function find(string $id): Customer
     {
-        return Customer::from($this->connection->get('customers/'.$id)->json());
+        return $this->connection->get('customers/'.$id, [], Customer::from(...));
     }
 
     public function update(string $id, UpdateCustomer $changes): Customer
     {
-        return Customer::from($this->connection->put('customers/'.$id, $this->payload($changes))->json());
+        return $this->connection->put('customers/'.$id, $this->payload($changes), Customer::from(...));
     }
 
     /**
@@ -51,7 +51,7 @@ final readonly class Customers
 
     public function restore(string $id): Customer
     {
-        return Customer::from($this->connection->post('customers/'.$id.'/restore')->json());
+        return $this->connection->post('customers/'.$id.'/restore', [], Customer::from(...));
     }
 
     /**
@@ -67,16 +67,7 @@ final readonly class Customers
             $query['limit'] = $limit;
         }
 
-        /** @var array{data: list<array<string, mixed>>, totalCount: int, hasMore: bool, limit: int, offset: int} $body */
-        $body = $this->connection->get('customers', $query)->json();
-
-        return new Page(
-            array_map(Customer::from(...), $body['data']),
-            $body['totalCount'],
-            $body['hasMore'],
-            $body['limit'],
-            $body['offset'],
-        );
+        return $this->connection->get('customers', $query, static fn (array $body): Page => Page::fromBody($body, Customer::from(...)));
     }
 
     /**

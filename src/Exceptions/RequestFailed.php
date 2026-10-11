@@ -6,18 +6,21 @@ namespace SingraWorks\LaravelAsaas\Exceptions;
 
 use Illuminate\Http\Client\Response;
 use RuntimeException;
+use Throwable;
 
 /**
- * Asaas answered with a failure status. One subclass per documented status,
- * so a caller catches exactly the failure it can handle.
+ * Asaas answered with a failure status, or with a success the package could
+ * not read. One subclass per documented status, so a caller catches exactly
+ * the failure it can handle.
  */
 abstract class RequestFailed extends RuntimeException implements AsaasException
 {
     final public function __construct(
         public readonly Response $response,
         string $message,
+        ?Throwable $previous = null,
     ) {
-        parent::__construct($message, $response->status());
+        parent::__construct($message, $response->status(), $previous);
     }
 
     final public static function fromResponse(Response $response): self

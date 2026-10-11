@@ -50,6 +50,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Log channel
+    |--------------------------------------------------------------------------
+    |
+    | A channel from config/logging.php that receives one debug line per
+    | request: method, path, status and duration. A failed response, or a
+    | successful one the package cannot read, also carries the raw body,
+    | which holds customer data. Leave null to log nothing.
+    |
+    */
+
+    'log_channel' => env('ASAAS_LOG_CHANNEL'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Named accounts
     |--------------------------------------------------------------------------
     |

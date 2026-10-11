@@ -7,6 +7,7 @@ namespace SingraWorks\LaravelAsaas;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -21,11 +22,12 @@ final class AsaasServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/asaas.php', 'asaas');
 
         $this->app->singleton(AsaasClient::class, static function (Application $app): AsaasClient {
-            /** @var array{api_key: null|string, environment: null|string, user_agent: string, timeout: int, retry: array{times: int, sleep: int}, accounts: array<string, array{api_key?: null|string, environment?: null|string}>} $config */
+            /** @var array{api_key: null|string, environment: null|string, user_agent: string, timeout: int, retry: array{times: int, sleep: int}, log_channel: null|string, accounts: array<string, array{api_key?: null|string, environment?: null|string}>} $config */
             $config = $app->make(Repository::class)->get('asaas');
 
             $apiKey = $config['api_key'] ?? '';
             $environment = $config['environment'];
+            $logChannel = $config['log_channel'];
 
             return new AsaasClient(
                 new Connection(
@@ -35,6 +37,7 @@ final class AsaasServiceProvider extends ServiceProvider
                     $config['user_agent'],
                     $config['timeout'],
                     $config['retry'],
+                    $logChannel === null ? null : $app->make(LogManager::class)->channel($logChannel),
                 ),
                 $config['accounts'],
             );
