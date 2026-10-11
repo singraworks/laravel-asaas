@@ -2,3 +2,4 @@
 /vendor
 *.lock
 *.local.json
+.env.e2e

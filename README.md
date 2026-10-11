@@ -116,8 +116,11 @@ composer test           # the full gate: Rector and Pint dry runs, PHPStan, type
 composer lint           # apply Rector and Pint fixes
 composer analyse        # PHPStan only
 composer test:mutate    # mutation testing
+composer test:e2e       # against the real sandbox; needs ASAAS_SANDBOX_API_KEY
 composer ci:check       # what CI runs
 ```
+
+`composer test:e2e` calls the Asaas sandbox and stays out of `composer test` and CI, since its results are checked in the Asaas panel. Export `ASAAS_SANDBOX_API_KEY` with a `$aact_hmlg_` key first (`.env.e2e` is gitignored for keeping it): without one the suite skips, and with a production key it refuses to run. Each test names what it creates `E2E e2e-<timestamp>` and deletes it when it finishes.
 
 Thresholds are in [`composer.json`](composer.json). Coverage needs [pcov](https://github.com/krakjoe/pcov) or Xdebug. CI runs the gate for every pairing of PHP 8.4 or 8.5 with Laravel 12 or 13, each against both the lowest and the highest dependency sets. Domain terms are in [`GLOSSARY.md`](GLOSSARY.md).
 
