@@ -69,8 +69,12 @@ The name Asaas gives to what happened, `PAYMENT_RECEIVED` and the rest, as the `
 _Avoid_: event (alone, which is ambiguous here), kind, action
 
 **`WebhookReceived`**:
-The one Laravel event the endpoint dispatches, carrying a webhook event. Listeners branch on its type.
+The one Laravel event dispatched for each webhook event, from a queued job once the event is stored. Listeners branch on its type.
 _Avoid_: one Laravel event class per Asaas event type
+
+**Received webhook**:
+A webhook event as stored by the endpoint before it answers Asaas, one per event id, with how far its handling got: pending, processing, processed or failed. `Webhooks\ReceivedWebhook`.
+_Avoid_: webhook log, webhook call
 
 ### Failure
 

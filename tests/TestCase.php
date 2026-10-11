@@ -51,11 +51,18 @@ abstract class TestCase extends Orchestra
         return [LaravelDataServiceProvider::class, AsaasServiceProvider::class];
     }
 
+    protected function defineDatabaseMigrations(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+    }
+
     /**
      * @param Application $app
      */
     protected function defineEnvironment($app): void
     {
+        $app['config']->set('database.default', 'testbench');
+        $app['config']->set('database.connections.testbench', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
         $app['config']->set('asaas.api_key', self::SANDBOX_KEY);
         $app['config']->set('asaas.user_agent', 'laravel-asaas-tests/1.0');
         $app['config']->set('asaas.webhooks.token', self::WEBHOOK_TOKEN);

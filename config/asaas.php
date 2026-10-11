@@ -70,11 +70,16 @@ return [
     |
     | The endpoint Asaas posts events to. It exists only while `token` is
     | set: the same secret you register as the webhook's authToken on Asaas,
-    | 32 to 255 characters. `dedupe_ttl` is how long, in seconds, an event id
-    | is remembered so a redelivery is acknowledged and ignored; 0 turns
-    | that off. Each accepted event dispatches Events\WebhookReceived.
-    | `email` is where Asaas writes when deliveries fail; `php artisan
-    | asaas:webhook` registers the endpoint on Asaas with these settings.
+    | 32 to 255 characters. `email` is where Asaas writes when deliveries
+    | fail; `php artisan asaas:webhook` registers the endpoint on Asaas with
+    | these settings.
+    |
+    | Each accepted event is stored in `asaas_received_webhooks` (publish the
+    | migration with the `asaas-migrations` tag), answered 200, and queued
+    | as a job on `queue` that dispatches Events\WebhookReceived and records
+    | whether the listeners ran. A redelivery of a stored event is ignored.
+    | Processed rows older than `prune_after_days` go with `model:prune`;
+    | null keeps them all.
     |
     */
 
@@ -83,7 +88,11 @@ return [
         'email' => env('ASAAS_WEBHOOK_EMAIL'),
         'path' => env('ASAAS_WEBHOOK_PATH', 'asaas/webhook'),
         'middleware' => ['api'],
-        'dedupe_ttl' => 86400,
+        'queue' => [
+            'connection' => env('ASAAS_WEBHOOK_QUEUE_CONNECTION'),
+            'queue' => env('ASAAS_WEBHOOK_QUEUE'),
+        ],
+        'prune_after_days' => 30,
     ],
 
     /*

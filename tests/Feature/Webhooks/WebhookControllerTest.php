@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use SingraWorks\LaravelAsaas\Account;
@@ -18,11 +20,15 @@ use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
 use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
 use SingraWorks\LaravelAsaas\Tests\Support\InMemoryAccountResolver;
 use SingraWorks\LaravelAsaas\Tests\TestCase;
+use SingraWorks\LaravelAsaas\Webhooks\Inbox;
+use SingraWorks\LaravelAsaas\Webhooks\ProcessingStatus;
+use SingraWorks\LaravelAsaas\Webhooks\ProcessWebhook;
+use SingraWorks\LaravelAsaas\Webhooks\ReceivedWebhook;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
-mutates(WebhookController::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
+mutates(WebhookController::class, Inbox::class, ReceivedWebhook::class, ProcessWebhook::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
 
 /**
  * @param array<string, mixed> $body
@@ -179,21 +185,87 @@ it('acknowledges a payment it cannot read, and reports why when asked', function
     });
 });
 
-it('acknowledges a redelivery without dispatching it again', function (): void {
+it('acknowledges a redelivery without storing or dispatching it again', function (): void {
     Event::fake();
 
     deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true]);
     deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true, 'duplicate' => true]);
+    deliver(TestCase::fixture('webhook-event'), account: 'tenant-a')->assertOk()->assertExactJson(['received' => true, 'duplicate' => true]);
 
     Event::assertDispatchedTimes(WebhookReceived::class, 1);
+    expect(ReceivedWebhook::query()->count())->toBe(1);
 });
 
-it('dispatches every delivery when deduplication is off', function (): void {
-    config()->set('asaas.webhooks.dedupe_ttl', 0);
+it('stores an accepted event before answering, and records that its listeners ran', function (): void {
     Event::fake();
 
-    deliver(TestCase::fixture('webhook-event'))->assertOk();
+    deliver(TestCase::fixture('webhook-event'), account: 'tenant-a')->assertOk();
+
+    $received = ReceivedWebhook::query()->sole();
+
+    expect($received->event_id)->toBe('evt_05b708f961d739ea7eba7e4db318f621&368604920')
+        ->and($received->event)->toBe('PAYMENT_RECEIVED')
+        ->and($received->account)->toBe('tenant-a')
+        ->and($received->payload)->toEqual(TestCase::fixture('webhook-event'))
+        ->and($received->status)->toBe(ProcessingStatus::Processed)
+        ->and($received->attempts)->toBe(1)
+        ->and($received->exception)->toBeNull()
+        ->and($received->processed_at)->not->toBeNull();
+});
+
+it('stores nothing for a delivery it refuses', function (): void {
+    deliver(TestCase::fixture('webhook-event'), token: 'not-the-token')->assertStatus(401);
+    deliver(['payment' => ['id' => 'pay_1']])->assertStatus(400);
+
+    expect(ReceivedWebhook::query()->count())->toBe(0);
+});
+
+it('still answers 200 when a listener throws under the sync queue, and records the failure', function (): void {
+    Exceptions::fake();
+    Event::listen(WebhookReceived::class, static function (): never {
+        throw new RuntimeException('The order table is locked.');
+    });
+
+    deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true]);
+    deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true, 'duplicate' => true]);
+
+    $received = ReceivedWebhook::query()->sole();
+
+    expect($received->status)->toBe(ProcessingStatus::Failed)
+        ->and($received->attempts)->toBe(1)
+        ->and($received->exception)->toBe('RuntimeException: The order table is locked.')
+        ->and($received->processed_at)->toBeNull();
+
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+it('keeps an event the queue cannot take, marked failed and reported', function (): void {
+    config()->set('asaas.webhooks.queue.connection', 'nowhere');
+    Exceptions::fake();
+    Event::fake();
+
     deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true]);
 
-    Event::assertDispatchedTimes(WebhookReceived::class, 2);
+    $received = ReceivedWebhook::query()->sole();
+
+    expect($received->status)->toBe(ProcessingStatus::Failed)
+        ->and($received->attempts)->toBe(0)
+        ->and($received->exception)->toContain('[nowhere]');
+
+    Event::assertNotDispatched(WebhookReceived::class);
+    Exceptions::assertReported(InvalidArgumentException::class);
+});
+
+it('queues the event on the configured connection and queue, pending until a worker takes it', function (): void {
+    config()->set('asaas.webhooks.queue', ['connection' => 'redis', 'queue' => 'asaas']);
+    Queue::fake();
+
+    deliver(TestCase::fixture('webhook-event'))->assertOk();
+
+    $received = ReceivedWebhook::query()->sole();
+
+    expect($received->status)->toBe(ProcessingStatus::Pending)
+        ->and($received->attempts)->toBe(0);
+
+    Queue::assertPushedOn('asaas', ProcessWebhook::class, fn (ProcessWebhook $job): bool => $job->receivedWebhookId === $received->id && $job->connection === 'redis');
 });

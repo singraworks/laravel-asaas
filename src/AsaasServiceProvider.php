@@ -11,13 +11,15 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
 use SingraWorks\LaravelAsaas\Console\RegisterWebhook;
+use SingraWorks\LaravelAsaas\Console\RetryWebhooks;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidConfiguration;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 
 /**
  * Wires the package into a Laravel application: merges `config/asaas.php`,
- * publishes it under the `asaas-config` tag, and binds the client built
- * from the default account.
+ * publishes it under the `asaas-config` tag and the webhook inbox's
+ * migration under `asaas-migrations`, and binds the client built from the
+ * default account.
  */
 final class AsaasServiceProvider extends ServiceProvider
 {
@@ -66,10 +68,14 @@ final class AsaasServiceProvider extends ServiceProvider
             __DIR__.'/../config/asaas.php' => $this->app->configPath('asaas.php'),
         ], 'asaas-config');
 
+        $this->publishesMigrations([
+            __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
+        ], 'asaas-migrations');
+
         $this->registerWebhookRoute();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([RegisterWebhook::class]);
+            $this->commands([RegisterWebhook::class, RetryWebhooks::class]);
         }
     }
 

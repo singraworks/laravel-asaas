@@ -75,6 +75,12 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
         // confirmedDate is left out: Asaas sends it only once a payment is confirmed.
         expect($created['payload']['payment'])->toHaveKeys(['lastInvoiceViewedDate', 'lastBankSlipViewedDate']);
 
+        // Each one went through the inbox: stored once, its listener run once.
+        expect($receiver->stored())->toMatchArray([
+            $created['id'] => ['event' => 'PAYMENT_CREATED', 'status' => 'processed', 'attempts' => 1],
+            $deleted['id'] => ['event' => 'PAYMENT_DELETED', 'status' => 'processed', 'attempts' => 1],
+        ]);
+
         $mapped = WebhookEvent::fromPayload($deleted['payload'])->payment();
 
         expect($mapped)->toBeInstanceOf(Payment::class)

@@ -171,6 +171,13 @@ Set the shared secret, and the route exists; without it there is no endpoint, si
 ASAAS_WEBHOOK_TOKEN=whsec_...   # 32 to 255 characters, no whitespace
 ```
 
+Every event is stored before Asaas gets its answer, so publish and run the migration for that table:
+
+```bash
+php artisan vendor:publish --tag=asaas-migrations
+php artisan migrate
+```
+
 Then register the endpoint on Asaas, with the same secret:
 
 ```bash
@@ -180,13 +187,13 @@ php artisan asaas:webhook --url=https://abc.ngrok.app/asaas/webhook --event=PAYM
 
 It asks for an email, or reads `ASAAS_WEBHOOK_EMAIL`; Asaas writes there when deliveries fail. Run it again after a change, or after Asaas pauses the webhook, and it updates the one it finds for that URL instead of creating another. The same can be done by hand through `Asaas::webhooks()->create(new CreateWebhook(...))`.
 
-Then listen. Every accepted delivery dispatches `WebhookReceived` once:
+Then listen. Every accepted event dispatches `WebhookReceived` once, from a queued job:
 
 ```php
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Events\WebhookReceived;
 
-final class RecordPayment implements ShouldQueue
+final class RecordPayment
 {
     public function handle(WebhookReceived $event): void
     {
@@ -201,7 +208,34 @@ final class RecordPayment implements ShouldQueue
 }
 ```
 
-The endpoint checks the `asaas-access-token` header, drops a redelivery it has seen in the last day (`asaas.webhooks.dedupe_ttl`, 0 to turn off), dispatches, and answers 200 at once; queue your listener, because Asaas retries anything slow and pauses the webhook after 15 failures in a row. `$webhook->payment()` maps the payload into a `Payment` only when you call it, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. The payment in a delivery is the payment as it stood when Asaas sent it, not when the event happened: a `PAYMENT_CREATED` delivered after a quick delete already says `deleted: true`. Take the event type as what happened, and the payload as the latest state. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
+The endpoint checks the `asaas-access-token` header, stores the event in `asaas_received_webhooks`, answers 200, and queues a job that dispatches `WebhookReceived` (on `asaas.webhooks.queue`, or your default queue). A redelivery of an event already stored is answered 200 and ignored. Leave your listener synchronous: it already runs on a worker, and the job can only record whether listeners ran if they run inside it. A listener with `ShouldQueue` counts as processed the moment it is queued. `$webhook->payment()` maps the payload into a `Payment` only when you call it, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. The payment in a delivery is the payment as it stood when Asaas sent it, not when the event happened: a `PAYMENT_CREATED` delivered after a quick delete already says `deleted: true`. Take the event type as what happened, and the payload as the latest state. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
+
+#### What arrived, and what failed
+
+Each row in `asaas_received_webhooks` is one event: Asaas's `event_id`, the `event` name, the `account` label, the `payload` as it arrived, and a `status`. The status is `pending` until a worker takes it, `processing` while listeners run, `processed` once they all return, or `failed` with the `exception` that stopped it. `attempts` counts the runs. Once a row exists, nothing that happens after it, whether a listener throwing or a queue that is down, is sent back to Asaas: the row records it, and the exception is reported to your handler as usual.
+
+```php
+use SingraWorks\LaravelAsaas\Webhooks\ProcessingStatus;
+use SingraWorks\LaravelAsaas\Webhooks\ReceivedWebhook;
+
+ReceivedWebhook::where('status', ProcessingStatus::Failed)->count();
+ReceivedWebhook::where('created_at', '>=', today())->count();       // what arrived today
+ReceivedWebhook::where('status', ProcessingStatus::Pending)
+    ->where('created_at', '<', now()->subHour())->get();              // queued, but no worker took them
+```
+
+Fix what failed, then run it again. A row named by id is retried in any state short of processed, so one left `processing` by a worker that died can be freed:
+
+```bash
+php artisan asaas:webhook:retry          # every failed event
+php artisan asaas:webhook:retry 42 57    # these rows
+```
+
+Processed rows older than `asaas.webhooks.prune_after_days` (30; null keeps them all) go with `model:prune`. Pending and failed rows stay until handled:
+
+```php
+Schedule::command('model:prune', ['--model' => [ReceivedWebhook::class]])->daily();
+```
 
 To test locally, point a sandbox webhook at the app through a tunnel such as ngrok or Cloudflare Tunnel. `Asaas::webhooks()` also lists, finds, updates and deletes webhooks, and `removeBackoff()` lifts the penalty after a run of failures.
 
@@ -272,7 +306,7 @@ composer ci:check       # what CI runs
 
 `composer test:e2e` calls the Asaas sandbox and stays out of `composer test` and CI, since its results are checked in the Asaas panel. Export `ASAAS_SANDBOX_API_KEY` with a `$aact_hmlg_` key first (`.env.e2e` is gitignored for keeping it): without one the suite skips, and with a production key it refuses to run. Each test names what it creates `E2E e2e-<timestamp>` and deletes it when it finishes.
 
-One e2e test receives real deliveries: it serves the package behind PHP's built-in server, opens a tunnel to it, registers that URL on the sandbox, creates and deletes a payment, and waits up to 90 seconds for `PAYMENT_CREATED` and `PAYMENT_DELETED` to arrive. It needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (no account) or [`ngrok`](https://ngrok.com/download) (auth token configured) on the machine and skips otherwise; `ASAAS_E2E_TUNNEL=cloudflared|ngrok` picks one when both are present. It deletes its webhook when done, so a run never leaves the sandbox posting into the void.
+One e2e test receives real deliveries: it serves the package behind PHP's built-in server, opens a tunnel to it, registers that URL on the sandbox, creates and deletes a payment, and waits up to 90 seconds for `PAYMENT_CREATED` and `PAYMENT_DELETED` to arrive, each stored and processed once. It needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (no account) or [`ngrok`](https://ngrok.com/download) (auth token configured) on the machine and skips otherwise; `ASAAS_E2E_TUNNEL=cloudflared|ngrok` picks one when both are present. It deletes its webhook when done, so a run never leaves the sandbox posting into the void.
 
 Thresholds are in [`composer.json`](composer.json). Coverage needs [pcov](https://github.com/krakjoe/pcov) or Xdebug. CI runs the gate for every pairing of PHP 8.4 or 8.5 with Laravel 12 or 13, each against both the lowest and the highest dependency sets. Domain terms are in [`GLOSSARY.md`](GLOSSARY.md).
 

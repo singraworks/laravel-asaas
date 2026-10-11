@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas\Tests\E2E\Support;
 
 use Illuminate\Support\Facades\Http;
+use PDO;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
  * The package behind PHP's built-in server on a free local port, see
- * `receiver.php`. Events it accepts land in `$eventsFile`.
+ * `receiver.php`. Events its listener receives land in `$eventsFile`, and
+ * the inbox rows in the SQLite file `$databaseFile`.
  */
 final class Receiver
 {
     public readonly int $port;
 
     public readonly string $eventsFile;
+
+    public readonly string $databaseFile;
 
     private ?Process $process = null;
 
@@ -27,6 +31,7 @@ final class Receiver
     ) {
         $this->port = $this->freePort();
         $this->eventsFile = tempnam(sys_get_temp_dir(), 'asaas-e2e-events-');
+        $this->databaseFile = tempnam(sys_get_temp_dir(), 'asaas-e2e-database-');
     }
 
     /**
@@ -40,6 +45,9 @@ final class Receiver
                 'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
                 'APP_URL' => 'http://127.0.0.1:'.$this->port,
                 'CACHE_STORE' => 'array',
+                'DB_CONNECTION' => 'sqlite',
+                'DB_DATABASE' => $this->databaseFile,
+                'QUEUE_CONNECTION' => 'sync',
                 'ASAAS_API_KEY' => $this->apiKey,
                 'ASAAS_WEBHOOK_TOKEN' => $this->webhookToken,
                 'ASAAS_E2E_EVENTS' => $this->eventsFile,
@@ -81,13 +89,35 @@ final class Receiver
         return array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines === false ? [] : $lines);
     }
 
+    /**
+     * The inbox rows so far, keyed by Asaas event id.
+     *
+     * @return array<string, array{event: string, status: string, attempts: int}>
+     */
+    public function stored(): array
+    {
+        $rows = new PDO('sqlite:'.$this->databaseFile)
+            ->query('select event_id, event, status, attempts from asaas_received_webhooks')
+            ?->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        $stored = [];
+
+        foreach ($rows as $row) {
+            $stored[(string) $row['event_id']] = ['event' => (string) $row['event'], 'status' => (string) $row['status'], 'attempts' => (int) $row['attempts']];
+        }
+
+        return $stored;
+    }
+
     public function stop(): void
     {
         $this->process?->stop(5);
         $this->process = null;
 
-        if (is_file($this->eventsFile)) {
-            unlink($this->eventsFile);
+        foreach ([$this->eventsFile, $this->databaseFile] as $file) {
+            if (is_file($file)) {
+                unlink($file);
+            }
         }
     }
 
