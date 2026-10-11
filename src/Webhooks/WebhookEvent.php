@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SingraWorks\LaravelAsaas\Webhooks;
+
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
+use SingraWorks\LaravelAsaas\AsaasClient;
+use SingraWorks\LaravelAsaas\Data\Payment;
+use SingraWorks\LaravelAsaas\Enums\EventType;
+use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
+use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
+use Throwable;
+
+/**
+ * One event Asaas delivered to the webhook endpoint. The envelope is read
+ * on arrival; the resource object is kept raw in `payload` and mapped only
+ * when asked for, so a payload the package cannot read never fails the
+ * delivery itself.
+ */
+final readonly class WebhookEvent
+{
+    /**
+     * @param string $event the event name as Asaas sent it
+     * @param null|EventType $type the same name as the package knows it, or null for one it does not yet
+     * @param array<string, mixed> $payload the whole body, resource object included
+     */
+    private function __construct(
+        public string $id,
+        public string $event,
+        public ?EventType $type,
+        public ?DateTimeImmutable $dateCreated,
+        public ?string $accountId,
+        public ?string $ownerId,
+        public array $payload,
+    ) {}
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @throws InvalidWebhook when the body has no id or no event name
+     */
+    public static function fromPayload(array $payload): self
+    {
+        $id = $payload['id'] ?? null;
+        $event = $payload['event'] ?? null;
+
+        if (! is_string($id) || $id === '' || ! is_string($event) || $event === '') {
+            throw InvalidWebhook::malformed();
+        }
+
+        $account = $payload['account'] ?? null;
+        $account = is_array($account) ? $account : [];
+
+        return new self(
+            $id,
+            $event,
+            EventType::tryFrom($event),
+            self::dateTime($payload['dateCreated'] ?? null),
+            self::string($account['id'] ?? null),
+            self::string($account['ownerId'] ?? null),
+            $payload,
+        );
+    }
+
+    /**
+     * The payment the event is about, for the PAYMENT_* events.
+     *
+     * @throws UnexpectedPayload
+     */
+    public function payment(): Payment
+    {
+        return $this->resource('payment', Payment::from(...));
+    }
+
+    private static function dateTime(mixed $value): ?DateTimeImmutable
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $dateTime = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, new DateTimeZone(AsaasClient::TIMEZONE));
+
+        return $dateTime === false ? null : $dateTime;
+    }
+
+    private static function string(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
+    }
+
+    /**
+     * @template T
+     *
+     * @param Closure(array<string, mixed>): T $map
+     * @return T
+     */
+    private function resource(string $key, Closure $map): mixed
+    {
+        $resource = $this->payload[$key] ?? null;
+
+        if (! is_array($resource)) {
+            throw UnexpectedPayload::missing($key);
+        }
+
+        try {
+            /** @var array<string, mixed> $resource */
+            return $map($resource);
+        } catch (Throwable $throwable) {
+            throw UnexpectedPayload::unreadable($key, $throwable);
+        }
+    }
+}

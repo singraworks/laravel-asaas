@@ -64,6 +64,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Webhooks
+    |--------------------------------------------------------------------------
+    |
+    | The endpoint Asaas posts events to. It exists only while `token` is
+    | set: the same secret you register as the webhook's authToken on Asaas,
+    | 32 to 255 characters. `dedupe_ttl` is how long, in seconds, an event id
+    | is remembered so a redelivery is acknowledged and ignored; 0 turns
+    | that off. Each accepted event dispatches Events\WebhookReceived.
+    |
+    */
+
+    'webhooks' => [
+        'token' => env('ASAAS_WEBHOOK_TOKEN'),
+        'path' => env('ASAAS_WEBHOOK_PATH', 'asaas/webhook'),
+        'middleware' => ['api'],
+        'dedupe_ttl' => 86400,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Named accounts
     |--------------------------------------------------------------------------
     |

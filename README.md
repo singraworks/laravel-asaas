@@ -5,7 +5,7 @@
 
 A typed Laravel SDK for the [Asaas](https://www.asaas.com) payments API. Requests and responses are objects, not arrays, so PHPStan checks a call against the API before it runs, and every failure is an exception you can catch by name.
 
-> **Status:** early. Customers and Payments (boleto and Pix) exist so far; the rest of the API follows the same shape.
+> **Status:** early. Customers, Payments (boleto and Pix) and Webhooks exist so far; the rest of the API follows the same shape.
 
 ## Install
 
@@ -138,6 +138,56 @@ Asaas::withApiKey($tenant->asaas_key)->customers()->find($id);
 Asaas::withApiKey('legacy-key', Environment::Production)->customers()->find($id);
 Asaas::for('tenant-a')->customers()->find($id);
 ```
+
+### Webhooks
+
+Asaas tells your application what happened (`PAYMENT_RECEIVED`, `PAYMENT_OVERDUE`, …) by posting to a URL you register. The package serves that URL and turns each post into one Laravel event.
+
+Set the shared secret, and the route exists; without it there is no endpoint, since one without a secret is open to anyone:
+
+```dotenv
+ASAAS_WEBHOOK_TOKEN=whsec_...   # 32 to 255 characters, no whitespace
+```
+
+Register the same URL and secret with Asaas, from the panel or through the API:
+
+```php
+use SingraWorks\LaravelAsaas\Data\CreateWebhook;
+use SingraWorks\LaravelAsaas\Enums\EventType;
+
+Asaas::webhooks()->create(new CreateWebhook(
+    name: 'Orders',
+    url: route('asaas.webhook'),            // POST /asaas/webhook by default
+    email: 'ops@example.com',               // Asaas writes here when deliveries fail
+    events: [EventType::PaymentReceived, EventType::PaymentOverdue],
+    authToken: config('asaas.webhooks.token'),
+));
+```
+
+Then listen. Every accepted delivery dispatches `WebhookReceived` once:
+
+```php
+use SingraWorks\LaravelAsaas\Enums\EventType;
+use SingraWorks\LaravelAsaas\Events\WebhookReceived;
+
+final class RecordPayment implements ShouldQueue
+{
+    public function handle(WebhookReceived $event): void
+    {
+        $webhook = $event->webhook;
+
+        match ($webhook->type) {
+            EventType::PaymentReceived => Order::markPaid($webhook->payment()),
+            EventType::PaymentOverdue => Order::markOverdue($webhook->payment()->id),
+            default => null,                 // an event you did not ask for, or one newer than this package
+        };
+    }
+}
+```
+
+The endpoint checks the `asaas-access-token` header, drops a redelivery it has seen in the last day (`asaas.webhooks.dedupe_ttl`, 0 to turn off), dispatches, and answers 200 at once; queue your listener, because Asaas retries anything slow and pauses the webhook after 15 failures in a row. `$webhook->payment()` maps the payload into a `Payment` only when you call it, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
+
+To test locally, point a sandbox webhook at the app through a tunnel such as ngrok or Cloudflare Tunnel. `Asaas::webhooks()` also lists, finds, updates and deletes webhooks, and `removeBackoff()` lifts the penalty after a run of failures.
 
 ### Errors
 

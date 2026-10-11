@@ -50,6 +50,24 @@ _Avoid_: tax id, taxpayer number, cpf/cnpj as a string
 One page of a list, with Asaas's envelope: items, `totalCount`, `hasMore`, `limit`, `offset`. `list()` returns one; `cursor()` walks them all lazily.
 _Avoid_: paginator, collection (that is the LazyCollection the cursor returns)
 
+### Webhooks
+
+**Webhook**:
+A configuration Asaas holds: a URL, a secret, and the event types it posts there. `Asaas::webhooks()` manages them.
+_Avoid_: hook, subscription (that is a billing object), listener (that is the application's code)
+
+**Webhook event**:
+One delivery to the endpoint: Asaas's event id, an event type, when it happened, and the resource it is about, kept raw and mapped on request. `Webhooks\WebhookEvent`.
+_Avoid_: notification, message, Laravel event (see below)
+
+**Event type**:
+The name Asaas gives to what happened, `PAYMENT_RECEIVED` and the rest, as the `EventType` enum. A type the package does not know arrives as null with the raw name beside it.
+_Avoid_: event (alone, which is ambiguous here), kind, action
+
+**`WebhookReceived`**:
+The one Laravel event the endpoint dispatches, carrying a webhook event. Listeners branch on its type.
+_Avoid_: one Laravel event class per Asaas event type
+
 ### Failure
 
 **Request failed**:

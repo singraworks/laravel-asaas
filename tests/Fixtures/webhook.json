@@ -1,0 +1,14 @@
+{
+    "object": "webhook",
+    "id": "bbf67496-1379-4b6d-a348-fd5fa229f1c",
+    "name": "Orders",
+    "url": "https://example.com/asaas/webhook",
+    "email": "ops@example.com",
+    "enabled": true,
+    "interrupted": false,
+    "apiVersion": 3,
+    "hasAuthToken": true,
+    "sendType": "SEQUENTIALLY",
+    "penalizedRequestsCount": 0,
+    "events": ["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"]
+}

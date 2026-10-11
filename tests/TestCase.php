@@ -20,6 +20,8 @@ abstract class TestCase extends Orchestra
 
     public const string PRODUCTION_KEY = '$aact_prod_000000000000000000000000000000000000000000000000';
 
+    public const string WEBHOOK_TOKEN = 'whsec_test_0123456789abcdef0123456789abcdef';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -54,6 +56,7 @@ abstract class TestCase extends Orchestra
     {
         $app['config']->set('asaas.api_key', self::SANDBOX_KEY);
         $app['config']->set('asaas.user_agent', 'laravel-asaas-tests/1.0');
+        $app['config']->set('asaas.webhooks.token', self::WEBHOOK_TOKEN);
         $app['config']->set('asaas.accounts', [
             'tenant-a' => ['api_key' => self::PRODUCTION_KEY],
             'explicit' => ['api_key' => 'legacy-key-without-prefix', 'environment' => 'production'],

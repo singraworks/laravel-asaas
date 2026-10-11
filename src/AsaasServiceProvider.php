@@ -6,9 +6,11 @@ namespace SingraWorks\LaravelAsaas;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Contracts\Routing\Registrar;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 
 /**
  * Wires the package into a Laravel application: merges `config/asaas.php`,
@@ -49,5 +51,25 @@ final class AsaasServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../config/asaas.php' => $this->app->configPath('asaas.php'),
         ], 'asaas-config');
+
+        $this->registerWebhookRoute();
+    }
+
+    /**
+     * Only with a token: an endpoint anyone could post to is worse than none.
+     */
+    private function registerWebhookRoute(): void
+    {
+        /** @var array{token: null|string, path: string, middleware: array<int, string>|string} $webhooks */
+        $webhooks = $this->app->make(Repository::class)->get('asaas.webhooks');
+
+        if ($webhooks['token'] === null || $webhooks['token'] === '') {
+            return;
+        }
+
+        $this->app->make(Registrar::class)
+            ->post($webhooks['path'], WebhookController::class)
+            ->middleware($webhooks['middleware'])
+            ->name('asaas.webhook');
     }
 }

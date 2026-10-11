@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use SingraWorks\LaravelAsaas\Data\Payment;
+use SingraWorks\LaravelAsaas\Enums\BillingType;
+use SingraWorks\LaravelAsaas\Enums\EventType;
+use SingraWorks\LaravelAsaas\Enums\PaymentStatus;
+use SingraWorks\LaravelAsaas\Events\WebhookReceived;
+use SingraWorks\LaravelAsaas\Exceptions\AsaasException;
+use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
+use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
+use SingraWorks\LaravelAsaas\Tests\TestCase;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
+
+mutates(WebhookController::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class);
+
+/**
+ * @param array<string, mixed> $body
+ */
+function deliver(array $body, ?string $token = TestCase::WEBHOOK_TOKEN): TestResponse
+{
+    $headers = $token === null ? [] : ['asaas-access-token' => $token];
+
+    return test()->postJson(route('asaas.webhook'), $body, $headers);
+}
+
+it('registers the endpoint at the configured path', function (): void {
+    expect(Route::has('asaas.webhook'))->toBeTrue()
+        ->and(route('asaas.webhook', absolute: false))->toBe('/asaas/webhook');
+});
+
+it('refuses a delivery whose token is missing or wrong', function (): void {
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), token: null)->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: 'not-the-token')->assertStatus(401);
+
+    Event::assertNotDispatched(WebhookReceived::class);
+});
+
+it('refuses a body that is not an Asaas event', function (): void {
+    Event::fake();
+
+    deliver(['payment' => ['id' => 'pay_1']])->assertStatus(400)->assertJsonPath('error', fn (string $error): bool => str_contains($error, 'no id or no event name'));
+    deliver(['id' => 'evt_1', 'event' => ''])->assertStatus(400);
+
+    Event::assertNotDispatched(WebhookReceived::class);
+});
+
+it('acknowledges a valid event and dispatches it, envelope read and payload kept', function (): void {
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true]);
+
+    Event::assertDispatched(WebhookReceived::class, function (WebhookReceived $received): bool {
+        $webhook = $received->webhook;
+
+        expect($webhook->id)->toBe('evt_05b708f961d739ea7eba7e4db318f621&368604920')
+            ->and($webhook->event)->toBe('PAYMENT_RECEIVED')
+            ->and($webhook->type)->toBe(EventType::PaymentReceived)
+            ->and($webhook->dateCreated->format('Y-m-d H:i:s'))->toBe('2026-10-12 16:45:03')
+            ->and($webhook->dateCreated->getTimezone()->getName())->toBe('America/Sao_Paulo')
+            ->and($webhook->accountId)->toBe('47ed0d25-f9fb-4b35-b23a-d8895caf92b7')
+            ->and($webhook->ownerId)->toBeNull()
+            ->and($webhook->payload['payment']['id'])->toBe('pay_080225913252');
+
+        return true;
+    });
+});
+
+it('maps the payment only when asked, reading past fields the package does not know', function (): void {
+    $webhook = WebhookEvent::fromPayload(TestCase::fixture('webhook-event'));
+
+    $payment = $webhook->payment();
+
+    expect($payment)->toBeInstanceOf(Payment::class)
+        ->and($payment->id)->toBe('pay_080225913252')
+        ->and($payment->status)->toBe(PaymentStatus::Received)
+        ->and($payment->billingType)->toBe(BillingType::Pix)
+        ->and($payment->paymentDate->format('Y-m-d'))->toBe('2026-10-12')
+        ->and($payment->split)->toHaveCount(1);
+});
+
+it('acknowledges an event it cannot type, and says so when the payment is asked for', function (): void {
+    Event::fake();
+
+    deliver(['id' => 'evt_new', 'event' => 'SOMETHING_ASAAS_ADDED', 'dateCreated' => 'not a date', 'account' => 'odd'])->assertOk();
+
+    Event::assertDispatched(WebhookReceived::class, function (WebhookReceived $received): bool {
+        expect($received->webhook->type)->toBeNull()
+            ->and($received->webhook->event)->toBe('SOMETHING_ASAAS_ADDED')
+            ->and($received->webhook->dateCreated)->toBeNull()
+            ->and($received->webhook->accountId)->toBeNull();
+
+        expect(fn (): Payment => $received->webhook->payment())->toThrow(UnexpectedPayload::class, 'carries no "payment" object');
+
+        return true;
+    });
+});
+
+it('acknowledges a payment it cannot read, and reports why when asked', function (): void {
+    Event::fake();
+
+    deliver(['id' => 'evt_1', 'event' => 'PAYMENT_RECEIVED', 'payment' => ['id' => 'pay_1']])->assertOk();
+
+    Event::assertDispatched(WebhookReceived::class, function (WebhookReceived $received): bool {
+        try {
+            $received->webhook->payment();
+        } catch (UnexpectedPayload $unexpectedPayload) {
+            expect($unexpectedPayload)->toBeInstanceOf(AsaasException::class)
+                ->and($unexpectedPayload->getMessage())->toStartWith('The event\'s "payment" object cannot be read: ')
+                ->and($unexpectedPayload->getPrevious())->not->toBeNull();
+
+            return true;
+        }
+
+        return false;
+    });
+});
+
+it('acknowledges a redelivery without dispatching it again', function (): void {
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true]);
+    deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true, 'duplicate' => true]);
+
+    Event::assertDispatchedTimes(WebhookReceived::class, 1);
+});
+
+it('dispatches every delivery when deduplication is off', function (): void {
+    config()->set('asaas.webhooks.dedupe_ttl', 0);
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'))->assertOk();
+    deliver(TestCase::fixture('webhook-event'))->assertOk()->assertExactJson(['received' => true]);
+
+    Event::assertDispatchedTimes(WebhookReceived::class, 2);
+});
