@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Routing\Registrar;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
+use Psr\Log\LoggerInterface;
 use SingraWorks\LaravelAsaas\Console\RegisterWebhook;
 use SingraWorks\LaravelAsaas\Console\RetryWebhooks;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidConfiguration;
+use SingraWorks\LaravelAsaas\Webhooks\Inbox;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
 /**
  * Wires the package into a Laravel application: merges `config/asaas.php`,
@@ -39,13 +43,19 @@ final class AsaasServiceProvider extends ServiceProvider
             return $resolver instanceof AccountResolver ? $resolver : throw InvalidConfiguration::accountResolver($class);
         });
 
+        $this->app->bind(WebhookController::class, static fn (Application $app): WebhookController => new WebhookController(
+            $app->make(WebhookTokens::class),
+            $app->make(Inbox::class),
+            $app->make(Dispatcher::class),
+            self::logger($app),
+        ));
+
         $this->app->singleton(AsaasClient::class, static function (Application $app): AsaasClient {
             /** @var array{api_key: null|string, environment: null|string, user_agent: string, timeout: int, retry: array{times: int, sleep: int}, log_channel: null|string} $config */
             $config = $app->make(Repository::class)->get('asaas');
 
             $apiKey = $config['api_key'] ?? '';
             $environment = $config['environment'];
-            $logChannel = $config['log_channel'];
 
             return new AsaasClient(
                 new Connection(
@@ -55,7 +65,7 @@ final class AsaasServiceProvider extends ServiceProvider
                     $config['user_agent'],
                     $config['timeout'],
                     $config['retry'],
-                    $logChannel === null ? null : $app->make(LogManager::class)->channel($logChannel),
+                    self::logger($app),
                 ),
                 $app->make(AccountResolver::class),
             );
@@ -77,6 +87,16 @@ final class AsaasServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([RegisterWebhook::class, RetryWebhooks::class]);
         }
+    }
+
+    /**
+     * The channel `asaas.log_channel` names, or null to log nothing.
+     */
+    private static function logger(Application $app): ?LoggerInterface
+    {
+        $channel = $app->make(Repository::class)->get('asaas.log_channel');
+
+        return is_string($channel) && $channel !== '' ? $app->make(LogManager::class)->channel($channel) : null;
     }
 
     /**

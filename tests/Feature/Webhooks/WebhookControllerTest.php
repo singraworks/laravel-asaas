@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use SingraWorks\LaravelAsaas\Account;
 use SingraWorks\LaravelAsaas\AccountResolver;
 use SingraWorks\LaravelAsaas\ConfigAccountResolver;
@@ -15,6 +20,7 @@ use SingraWorks\LaravelAsaas\Enums\BillingType;
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Enums\PaymentStatus;
 use SingraWorks\LaravelAsaas\Events\WebhookReceived;
+use SingraWorks\LaravelAsaas\Events\WebhookRejected;
 use SingraWorks\LaravelAsaas\Exceptions\AsaasException;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
 use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
@@ -24,11 +30,12 @@ use SingraWorks\LaravelAsaas\Webhooks\Inbox;
 use SingraWorks\LaravelAsaas\Webhooks\ProcessingStatus;
 use SingraWorks\LaravelAsaas\Webhooks\ProcessWebhook;
 use SingraWorks\LaravelAsaas\Webhooks\ReceivedWebhook;
+use SingraWorks\LaravelAsaas\Webhooks\Rejection;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
-mutates(WebhookController::class, Inbox::class, ReceivedWebhook::class, ProcessWebhook::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
+mutates(WebhookController::class, Rejection::class, WebhookRejected::class, Inbox::class, ReceivedWebhook::class, ProcessWebhook::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
 
 /**
  * @param array<string, mixed> $body
@@ -268,4 +275,53 @@ it('queues the event on the configured connection and queue, pending until a wor
         ->and($received->attempts)->toBe(0);
 
     Queue::assertPushedOn('asaas', ProcessWebhook::class, fn (ProcessWebhook $job): bool => $job->receivedWebhookId === $received->id && $job->connection === 'redis');
+});
+
+it('says why it refused each delivery, through an event, without telling the caller more', function (): void {
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), account: 'nobody')->assertStatus(401)->assertExactJson(['error' => 'The asaas-access-token header does not match.']);
+    deliver(TestCase::fixture('webhook-event'), token: null, account: 'tenant-a')->assertStatus(401)->assertExactJson(['error' => 'The asaas-access-token header does not match.']);
+    deliver(TestCase::fixture('webhook-event'), token: '')->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: 'not-the-token')->assertStatus(401)->assertExactJson(['error' => 'The asaas-access-token header does not match.']);
+    deliver(['id' => 'evt_1'])->assertStatus(400);
+    deliver(TestCase::fixture('webhook-event'))->assertOk();
+
+    $rejected = [];
+    Event::assertDispatched(WebhookRejected::class, function (WebhookRejected $event) use (&$rejected): bool {
+        $rejected[] = [$event->reason, $event->account, $event->ip];
+
+        return true;
+    });
+
+    expect($rejected)->toBe([
+        [Rejection::UnknownAccount, 'nobody', '127.0.0.1'],
+        [Rejection::MissingToken, 'tenant-a', '127.0.0.1'],
+        [Rejection::MissingToken, null, '127.0.0.1'],
+        [Rejection::WrongToken, null, '127.0.0.1'],
+        [Rejection::Malformed, null, '127.0.0.1'],
+    ]);
+});
+
+it('logs one debug line per delivery on the configured channel', function (): void {
+    config()->set('logging.channels.asaas', ['driver' => 'monolog', 'handler' => TestHandler::class]);
+    config()->set('asaas.log_channel', 'asaas');
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), account: 'tenant-a')->assertOk();
+    deliver(TestCase::fixture('webhook-event'), account: 'tenant-a')->assertOk();
+    deliver(TestCase::fixture('webhook-event'), token: 'not-the-token')->assertStatus(401);
+
+    $logger = Log::channel('asaas')->getLogger();
+    assert($logger instanceof Logger);
+    $handler = $logger->getHandlers()[0];
+    assert($handler instanceof TestHandler);
+
+    $records = array_map(static fn (LogRecord $record): array => [$record->level, $record->message, $record->context], $handler->getRecords());
+
+    expect($records)->toBe([
+        [Level::Debug, 'Asaas webhook PAYMENT_RECEIVED stored', ['event_id' => 'evt_05b708f961d739ea7eba7e4db318f621&368604920', 'event' => 'PAYMENT_RECEIVED', 'account' => 'tenant-a', 'duplicate' => false]],
+        [Level::Debug, 'Asaas webhook PAYMENT_RECEIVED duplicate', ['event_id' => 'evt_05b708f961d739ea7eba7e4db318f621&368604920', 'event' => 'PAYMENT_RECEIVED', 'account' => 'tenant-a', 'duplicate' => true]],
+        [Level::Debug, 'Asaas webhook rejected: wrong_token', ['reason' => 'wrong_token', 'account' => null, 'ip' => '127.0.0.1']],
+    ]);
 });

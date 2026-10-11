@@ -237,6 +237,30 @@ Processed rows older than `asaas.webhooks.prune_after_days` (30; null keeps them
 Schedule::command('model:prune', ['--model' => [ReceivedWebhook::class]])->daily();
 ```
 
+#### Refused deliveries
+
+A delivery the endpoint refuses leaves no row, since until the token checks out it could come from anyone. It dispatches `WebhookRejected` instead, with a `Rejection` reason, the URL's account label and the caller's IP. The caller still gets only the 401 or 400:
+
+| Reason | What it usually means |
+| --- | --- |
+| `UnknownAccount` | The URL's label names no account the resolver knows, or there is no token for it |
+| `MissingToken` | No `asaas-access-token` header; rarely Asaas |
+| `WrongToken` | The secret on Asaas and the one here have drifted apart |
+| `Malformed` | An authenticated body with no event id or name |
+
+Asaas retries a refused delivery and pauses the webhook after 15 in a row, so `WrongToken` and `UnknownAccount` are worth an alert. Anyone can post to the endpoint, so throttle it:
+
+```php
+use SingraWorks\LaravelAsaas\Events\WebhookRejected;
+use SingraWorks\LaravelAsaas\Webhooks\Rejection;
+
+Event::listen(function (WebhookRejected $rejected): void {
+    if (in_array($rejected->reason, [Rejection::WrongToken, Rejection::UnknownAccount], true)) {
+        RateLimiter::attempt('asaas-rejected', 1, fn () => Ops::alert("Asaas webhook refused: {$rejected->reason->value}"), 3600);
+    }
+});
+```
+
 To test locally, point a sandbox webhook at the app through a tunnel such as ngrok or Cloudflare Tunnel. `Asaas::webhooks()` also lists, finds, updates and deletes webhooks, and `removeBackoff()` lifts the penalty after a run of failures.
 
 #### Several accounts
@@ -279,6 +303,8 @@ Set `ASAAS_LOG_CHANNEL` to a channel from `config/logging.php` and the package w
 ```
 asaas.DEBUG: Asaas GET customers/cus_1 404 {"method":"GET","path":"customers/cus_1","status":404,"duration_ms":212,"body":"{\"errors\":[...]}"}
 ```
+
+The webhook endpoint writes a line per delivery too: `Asaas webhook PAYMENT_RECEIVED stored` (or `duplicate`) with the event id and account label, or `Asaas webhook rejected: wrong_token` with the reason, label and IP.
 
 Every line is `debug`: the exception that follows is how the package says something went wrong, and the channel's `level` is where you decide how much of the trace to keep. Bodies hold customer data, so give the channel the retention that data deserves. The API key and request bodies are never logged.
 
