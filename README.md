@@ -215,12 +215,12 @@ The endpoint checks the `asaas-access-token` header, stores the event in `asaas_
 Each row in `asaas_received_webhooks` is one event: Asaas's `event_id`, the `event` name, the `account` label, the `payload` as it arrived, and a `status`. The status is `pending` until a worker takes it, `processing` while listeners run, `processed` once they all return, or `failed` with the `exception` that stopped it. `attempts` counts the runs. Once a row exists, nothing that happens after it, whether a listener throwing or a queue that is down, is sent back to Asaas: the row records it, and the exception is reported to your handler as usual.
 
 ```php
-use SingraWorks\LaravelAsaas\Webhooks\ProcessingStatus;
-use SingraWorks\LaravelAsaas\Webhooks\ReceivedWebhook;
+use SingraWorks\LaravelAsaas\Enums\WebhookStatus;
+use SingraWorks\LaravelAsaas\Models\ReceivedWebhook;
 
-ReceivedWebhook::where('status', ProcessingStatus::Failed)->count();
+ReceivedWebhook::where('status', WebhookStatus::Failed)->count();
 ReceivedWebhook::where('created_at', '>=', today())->count();       // what arrived today
-ReceivedWebhook::where('status', ProcessingStatus::Pending)
+ReceivedWebhook::where('status', WebhookStatus::Pending)
     ->where('created_at', '<', now()->subHour())->get();              // queued, but no worker took them
 ```
 
@@ -239,7 +239,7 @@ Schedule::command('model:prune', ['--model' => [ReceivedWebhook::class]])->daily
 
 #### Refused deliveries
 
-A delivery the endpoint refuses leaves no row, since until the token checks out it could come from anyone. It dispatches `WebhookRejected` instead, with a `Rejection` reason, the URL's account label and the caller's IP. The caller still gets only the 401 or 400:
+A delivery the endpoint refuses leaves no row, since until the token checks out it could come from anyone. It dispatches `WebhookRejected` instead, with a `WebhookRejection` reason, the URL's account label and the caller's IP. The caller still gets only the 401 or 400:
 
 | Reason | What it usually means |
 | --- | --- |
@@ -252,10 +252,10 @@ Asaas retries a refused delivery and pauses the webhook after 15 in a row, so `W
 
 ```php
 use SingraWorks\LaravelAsaas\Events\WebhookRejected;
-use SingraWorks\LaravelAsaas\Webhooks\Rejection;
+use SingraWorks\LaravelAsaas\Enums\WebhookRejection;
 
 Event::listen(function (WebhookRejected $rejected): void {
-    if (in_array($rejected->reason, [Rejection::WrongToken, Rejection::UnknownAccount], true)) {
+    if (in_array($rejected->reason, [WebhookRejection::WrongToken, WebhookRejection::UnknownAccount], true)) {
         RateLimiter::attempt('asaas-rejected', 1, fn () => Ops::alert("Asaas webhook refused: {$rejected->reason->value}"), 3600);
     }
 });

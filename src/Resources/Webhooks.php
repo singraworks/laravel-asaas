@@ -14,7 +14,7 @@ use SingraWorks\LaravelAsaas\Webhooks\WebhookRegistration;
 
 /**
  * The `/webhooks` endpoints: the configurations Asaas posts events from.
- * Receiving the events is the endpoint's job, see `Webhooks\WebhookController`.
+ * Receiving the events is the endpoint's job, see `Http\Controllers\WebhookController`.
  */
 final readonly class Webhooks extends Resource
 {

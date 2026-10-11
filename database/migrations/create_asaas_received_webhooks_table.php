@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 /*
  * Every event the webhook endpoint accepts, stored before Asaas gets its
- * 200, and how far its handling got. See Webhooks\ReceivedWebhook.
+ * 200, and how far its handling got. See Models\ReceivedWebhook.
  */
 return new class extends Migration
 {

@@ -73,11 +73,11 @@ The one Laravel event dispatched for each webhook event, from a queued job once 
 _Avoid_: one Laravel event class per Asaas event type
 
 **Received webhook**:
-A webhook event as stored by the endpoint before it answers Asaas, one per event id, with how far its handling got: pending, processing, processed or failed. `Webhooks\ReceivedWebhook`.
+A webhook event as stored by the endpoint before it answers Asaas, one per event id, with how far its handling got: pending, processing, processed or failed. `Models\ReceivedWebhook`.
 _Avoid_: webhook log, webhook call
 
 **Rejection**:
-Why the endpoint refused a delivery: an unknown account, a missing or wrong token, or a malformed body. Dispatched as `WebhookRejected`; nothing of the delivery is stored.
+Why the endpoint refused a delivery: an unknown account, a missing or wrong token, or a malformed body. `Enums\WebhookRejection`, dispatched with `WebhookRejected`; nothing of the delivery is stored.
 _Avoid_: failure (that is a request to Asaas going wrong)
 
 **Webhook issue**:

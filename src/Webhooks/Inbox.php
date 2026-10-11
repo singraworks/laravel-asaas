@@ -7,6 +7,9 @@ namespace SingraWorks\LaravelAsaas\Webhooks;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use SingraWorks\LaravelAsaas\Enums\WebhookStatus;
+use SingraWorks\LaravelAsaas\Jobs\ProcessWebhook;
+use SingraWorks\LaravelAsaas\Models\ReceivedWebhook;
 use Throwable;
 
 /**
@@ -32,7 +35,7 @@ final readonly class Inbox
             'event' => $webhook->event,
             'account' => $webhook->account,
             'payload' => $webhook->payload,
-            'status' => ProcessingStatus::Pending,
+            'status' => WebhookStatus::Pending,
         ]);
 
         return $received->wasRecentlyCreated ? $received : null;

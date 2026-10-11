@@ -16,8 +16,8 @@ use SingraWorks\LaravelAsaas\Console\CheckWebhook;
 use SingraWorks\LaravelAsaas\Console\RegisterWebhook;
 use SingraWorks\LaravelAsaas\Console\RetryWebhooks;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidConfiguration;
+use SingraWorks\LaravelAsaas\Http\Controllers\WebhookController;
 use SingraWorks\LaravelAsaas\Webhooks\Inbox;
-use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
 /**

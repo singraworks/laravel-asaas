@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace SingraWorks\LaravelAsaas\Webhooks;
+namespace SingraWorks\LaravelAsaas\Enums;
 
 /**
  * Why the webhook endpoint refused a delivery. Each one tells a different
  * story: a URL that names no account, a caller that is not Asaas, a secret
  * that drifted from the one registered, or a body Asaas would not send.
  */
-enum Rejection: string
+enum WebhookRejection: string
 {
     /** The URL's account label has no webhook token: unknown to the resolver, or no secret anywhere. */
     case UnknownAccount = 'unknown_account';

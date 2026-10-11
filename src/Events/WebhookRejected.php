@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SingraWorks\LaravelAsaas\Events;
 
-use SingraWorks\LaravelAsaas\Webhooks\Rejection;
+use SingraWorks\LaravelAsaas\Enums\WebhookRejection;
 
 /**
  * Dispatched for every delivery the webhook endpoint refuses, before the
@@ -21,7 +21,7 @@ final readonly class WebhookRejected
      * @param null|string $ip the caller's address as the request reports it
      */
     public function __construct(
-        public Rejection $reason,
+        public WebhookRejection $reason,
         public ?string $account,
         public ?string $ip,
     ) {}

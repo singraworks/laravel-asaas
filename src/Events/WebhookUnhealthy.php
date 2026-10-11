@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas\Events;
 
 use SingraWorks\LaravelAsaas\Data\Webhook;
-use SingraWorks\LaravelAsaas\Webhooks\WebhookIssue;
+use SingraWorks\LaravelAsaas\Enums\WebhookIssue;
 
 /**
  * Dispatched by `asaas:webhook:check` when the webhook that should post to

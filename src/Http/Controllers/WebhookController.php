@@ -2,14 +2,19 @@
 
 declare(strict_types=1);
 
-namespace SingraWorks\LaravelAsaas\Webhooks;
+namespace SingraWorks\LaravelAsaas\Http\Controllers;
 
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Psr\Log\LoggerInterface;
+use SingraWorks\LaravelAsaas\Enums\WebhookRejection;
 use SingraWorks\LaravelAsaas\Events\WebhookRejected;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
+use SingraWorks\LaravelAsaas\Models\ReceivedWebhook;
+use SingraWorks\LaravelAsaas\Webhooks\Inbox;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
 /**
  * The endpoint Asaas posts events to, at `asaas/webhook/{account?}`. Checks
@@ -34,15 +39,15 @@ final readonly class WebhookController
         $given = (string) $request->header('asaas-access-token', '');
 
         if ($expected === null) {
-            return $this->reject(Rejection::UnknownAccount, $request, $account, 'The asaas-access-token header does not match.');
+            return $this->reject(WebhookRejection::UnknownAccount, $request, $account, 'The asaas-access-token header does not match.');
         }
 
         if ($given === '') {
-            return $this->reject(Rejection::MissingToken, $request, $account, 'The asaas-access-token header does not match.');
+            return $this->reject(WebhookRejection::MissingToken, $request, $account, 'The asaas-access-token header does not match.');
         }
 
         if (! hash_equals($expected, $given)) {
-            return $this->reject(Rejection::WrongToken, $request, $account, 'The asaas-access-token header does not match.');
+            return $this->reject(WebhookRejection::WrongToken, $request, $account, 'The asaas-access-token header does not match.');
         }
 
         try {
@@ -50,7 +55,7 @@ final readonly class WebhookController
             $payload = $request->json()->all();
             $webhook = WebhookEvent::fromPayload($payload, $account);
         } catch (InvalidWebhook $invalidWebhook) {
-            return $this->reject(Rejection::Malformed, $request, $account, $invalidWebhook->getMessage());
+            return $this->reject(WebhookRejection::Malformed, $request, $account, $invalidWebhook->getMessage());
         }
 
         $received = $this->inbox->store($webhook);
@@ -75,7 +80,7 @@ final readonly class WebhookController
      * The answer tells the caller no more than before; which check failed
      * goes to the event and the log only.
      */
-    private function reject(Rejection $reason, Request $request, ?string $account, string $error): JsonResponse
+    private function reject(WebhookRejection $reason, Request $request, ?string $account, string $error): JsonResponse
     {
         $this->logger?->debug('Asaas webhook rejected: '.$reason->value, [
             'reason' => $reason->value,

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas\Console;
 
 use Illuminate\Console\Command;
+use SingraWorks\LaravelAsaas\Enums\WebhookStatus;
+use SingraWorks\LaravelAsaas\Models\ReceivedWebhook;
 use SingraWorks\LaravelAsaas\Webhooks\Inbox;
-use SingraWorks\LaravelAsaas\Webhooks\ProcessingStatus;
-use SingraWorks\LaravelAsaas\Webhooks\ReceivedWebhook;
 
 /**
  * Queues stored webhooks for the listeners again: every failed one, or the
@@ -26,13 +26,13 @@ final class RetryWebhooks extends Command
         /** @var list<string> $ids */
         $ids = $this->argument('id');
 
-        $query = ReceivedWebhook::query()->where('status', '!=', ProcessingStatus::Processed);
-        $query = $ids === [] ? $query->where('status', ProcessingStatus::Failed) : $query->whereKey($ids);
+        $query = ReceivedWebhook::query()->where('status', '!=', WebhookStatus::Processed);
+        $query = $ids === [] ? $query->where('status', WebhookStatus::Failed) : $query->whereKey($ids);
 
         $retried = 0;
 
         foreach ($query->lazyById() as $received) {
-            $received->forceFill(['status' => ProcessingStatus::Pending])->save();
+            $received->forceFill(['status' => WebhookStatus::Pending])->save();
             $inbox->process($received);
             $retried++;
         }

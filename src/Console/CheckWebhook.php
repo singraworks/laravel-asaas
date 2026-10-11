@@ -9,9 +9,9 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Data\Webhook;
+use SingraWorks\LaravelAsaas\Enums\WebhookIssue;
 use SingraWorks\LaravelAsaas\Events\WebhookUnhealthy;
 use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
-use SingraWorks\LaravelAsaas\Webhooks\WebhookIssue;
 
 /**
  * Asks Asaas how the webhook posting to the endpoint is doing, for the

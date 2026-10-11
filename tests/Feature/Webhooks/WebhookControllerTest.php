@@ -19,23 +19,23 @@ use SingraWorks\LaravelAsaas\Data\Payment;
 use SingraWorks\LaravelAsaas\Enums\BillingType;
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Enums\PaymentStatus;
+use SingraWorks\LaravelAsaas\Enums\WebhookRejection;
+use SingraWorks\LaravelAsaas\Enums\WebhookStatus;
 use SingraWorks\LaravelAsaas\Events\WebhookReceived;
 use SingraWorks\LaravelAsaas\Events\WebhookRejected;
 use SingraWorks\LaravelAsaas\Exceptions\AsaasException;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
 use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
+use SingraWorks\LaravelAsaas\Http\Controllers\WebhookController;
+use SingraWorks\LaravelAsaas\Jobs\ProcessWebhook;
+use SingraWorks\LaravelAsaas\Models\ReceivedWebhook;
 use SingraWorks\LaravelAsaas\Tests\Support\InMemoryAccountResolver;
 use SingraWorks\LaravelAsaas\Tests\TestCase;
 use SingraWorks\LaravelAsaas\Webhooks\Inbox;
-use SingraWorks\LaravelAsaas\Webhooks\ProcessingStatus;
-use SingraWorks\LaravelAsaas\Webhooks\ProcessWebhook;
-use SingraWorks\LaravelAsaas\Webhooks\ReceivedWebhook;
-use SingraWorks\LaravelAsaas\Webhooks\Rejection;
-use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
-mutates(WebhookController::class, Rejection::class, WebhookRejected::class, Inbox::class, ReceivedWebhook::class, ProcessWebhook::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
+mutates(WebhookController::class, WebhookRejection::class, WebhookRejected::class, Inbox::class, ReceivedWebhook::class, ProcessWebhook::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
 
 /**
  * @param array<string, mixed> $body
@@ -214,7 +214,7 @@ it('stores an accepted event before answering, and records that its listeners ra
         ->and($received->event)->toBe('PAYMENT_RECEIVED')
         ->and($received->account)->toBe('tenant-a')
         ->and($received->payload)->toEqual(TestCase::fixture('webhook-event'))
-        ->and($received->status)->toBe(ProcessingStatus::Processed)
+        ->and($received->status)->toBe(WebhookStatus::Processed)
         ->and($received->attempts)->toBe(1)
         ->and($received->exception)->toBeNull()
         ->and($received->processed_at)->not->toBeNull();
@@ -238,7 +238,7 @@ it('still answers 200 when a listener throws under the sync queue, and records t
 
     $received = ReceivedWebhook::query()->sole();
 
-    expect($received->status)->toBe(ProcessingStatus::Failed)
+    expect($received->status)->toBe(WebhookStatus::Failed)
         ->and($received->attempts)->toBe(1)
         ->and($received->exception)->toBe('RuntimeException: The order table is locked.')
         ->and($received->processed_at)->toBeNull();
@@ -255,7 +255,7 @@ it('keeps an event the queue cannot take, marked failed and reported', function 
 
     $received = ReceivedWebhook::query()->sole();
 
-    expect($received->status)->toBe(ProcessingStatus::Failed)
+    expect($received->status)->toBe(WebhookStatus::Failed)
         ->and($received->attempts)->toBe(0)
         ->and($received->exception)->toContain('[nowhere]');
 
@@ -271,7 +271,7 @@ it('queues the event on the configured connection and queue, pending until a wor
 
     $received = ReceivedWebhook::query()->sole();
 
-    expect($received->status)->toBe(ProcessingStatus::Pending)
+    expect($received->status)->toBe(WebhookStatus::Pending)
         ->and($received->attempts)->toBe(0);
 
     Queue::assertPushedOn('asaas', ProcessWebhook::class, fn (ProcessWebhook $job): bool => $job->receivedWebhookId === $received->id && $job->connection === 'redis');
@@ -295,11 +295,11 @@ it('says why it refused each delivery, through an event, without telling the cal
     });
 
     expect($rejected)->toBe([
-        [Rejection::UnknownAccount, 'nobody', '127.0.0.1'],
-        [Rejection::MissingToken, 'tenant-a', '127.0.0.1'],
-        [Rejection::MissingToken, null, '127.0.0.1'],
-        [Rejection::WrongToken, null, '127.0.0.1'],
-        [Rejection::Malformed, null, '127.0.0.1'],
+        [WebhookRejection::UnknownAccount, 'nobody', '127.0.0.1'],
+        [WebhookRejection::MissingToken, 'tenant-a', '127.0.0.1'],
+        [WebhookRejection::MissingToken, null, '127.0.0.1'],
+        [WebhookRejection::WrongToken, null, '127.0.0.1'],
+        [WebhookRejection::Malformed, null, '127.0.0.1'],
     ]);
 });
 

@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use SingraWorks\LaravelAsaas\Console\CheckWebhook;
 use SingraWorks\LaravelAsaas\Data\Webhook;
+use SingraWorks\LaravelAsaas\Enums\WebhookIssue;
 use SingraWorks\LaravelAsaas\Events\WebhookUnhealthy;
 use SingraWorks\LaravelAsaas\Tests\TestCase;
-use SingraWorks\LaravelAsaas\Webhooks\WebhookIssue;
 
 mutates(CheckWebhook::class, Webhook::class, WebhookIssue::class, WebhookUnhealthy::class);
 

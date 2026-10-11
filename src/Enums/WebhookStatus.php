@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace SingraWorks\LaravelAsaas\Webhooks;
+namespace SingraWorks\LaravelAsaas\Enums;
 
 /**
  * How far the handling of a received webhook got.
  */
-enum ProcessingStatus: string
+enum WebhookStatus: string
 {
     /** Stored and queued; no listener has run yet. */
     case Pending = 'pending';

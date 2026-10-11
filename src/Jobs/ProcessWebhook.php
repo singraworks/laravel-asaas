@@ -2,13 +2,15 @@
 
 declare(strict_types=1);
 
-namespace SingraWorks\LaravelAsaas\Webhooks;
+namespace SingraWorks\LaravelAsaas\Jobs;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use SingraWorks\LaravelAsaas\Enums\WebhookStatus;
 use SingraWorks\LaravelAsaas\Events\WebhookReceived;
+use SingraWorks\LaravelAsaas\Models\ReceivedWebhook;
 use Throwable;
 
 /**
@@ -30,8 +32,8 @@ final class ProcessWebhook implements ShouldQueue
     {
         $claimed = ReceivedWebhook::query()
             ->whereKey($this->receivedWebhookId)
-            ->whereIn('status', [ProcessingStatus::Pending, ProcessingStatus::Failed])
-            ->increment('attempts', 1, ['status' => ProcessingStatus::Processing]);
+            ->whereIn('status', [WebhookStatus::Pending, WebhookStatus::Failed])
+            ->increment('attempts', 1, ['status' => WebhookStatus::Processing]);
 
         $received = $claimed === 0 ? null : ReceivedWebhook::query()->find($this->receivedWebhookId);
 

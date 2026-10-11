@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace SingraWorks\LaravelAsaas\Webhooks;
+namespace SingraWorks\LaravelAsaas\Enums;
 
 /**
  * Something on Asaas's side that keeps events from reaching the endpoint,

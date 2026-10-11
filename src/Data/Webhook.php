@@ -6,8 +6,8 @@ namespace SingraWorks\LaravelAsaas\Data;
 
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Enums\SendType;
+use SingraWorks\LaravelAsaas\Enums\WebhookIssue;
 use SingraWorks\LaravelAsaas\Support\EnumList;
-use SingraWorks\LaravelAsaas\Webhooks\WebhookIssue;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Data;
 

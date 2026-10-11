@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-namespace SingraWorks\LaravelAsaas\Webhooks;
+namespace SingraWorks\LaravelAsaas\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use SingraWorks\LaravelAsaas\Enums\WebhookStatus;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
 use Throwable;
 
 /**
@@ -20,7 +22,7 @@ use Throwable;
  * @property string $event the event name as Asaas sent it
  * @property null|string $account the account label from the endpoint's URL
  * @property array<string, mixed> $payload the whole body as it arrived
- * @property ProcessingStatus $status
+ * @property WebhookStatus $status
  * @property int $attempts how many times a worker took it up
  * @property null|string $exception the last failure, class and message
  * @property null|Carbon $processed_at
@@ -46,7 +48,7 @@ final class ReceivedWebhook extends Model
     public function markProcessed(): void
     {
         $this->forceFill([
-            'status' => ProcessingStatus::Processed,
+            'status' => WebhookStatus::Processed,
             'exception' => null,
             'processed_at' => $this->freshTimestamp(),
         ])->save();
@@ -55,7 +57,7 @@ final class ReceivedWebhook extends Model
     public function markFailed(Throwable $throwable): void
     {
         $this->forceFill([
-            'status' => ProcessingStatus::Failed,
+            'status' => WebhookStatus::Failed,
             'exception' => $throwable::class.': '.$throwable->getMessage(),
         ])->save();
     }
@@ -70,7 +72,7 @@ final class ReceivedWebhook extends Model
     {
         $days = config('asaas.webhooks.prune_after_days');
 
-        $query = self::query()->where('status', ProcessingStatus::Processed);
+        $query = self::query()->where('status', WebhookStatus::Processed);
 
         return is_numeric($days) && (int) $days > 0
             ? $query->where('processed_at', '<', $this->freshTimestamp()->subDays((int) $days))
@@ -95,7 +97,7 @@ final class ReceivedWebhook extends Model
     {
         return [
             'payload' => 'array',
-            'status' => ProcessingStatus::class,
+            'status' => WebhookStatus::class,
             'attempts' => 'integer',
             'processed_at' => 'datetime',
         ];
