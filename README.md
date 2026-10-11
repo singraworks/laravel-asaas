@@ -89,6 +89,14 @@ Asaas::payments()->delete($payment->id);
 
 `UpdatePayment` always carries `billingType`, `value` and `dueDate`, because Asaas asks for them on every update. `PaymentFilters` turns `dueDateFrom`/`dueDateTo` and the other range pairs into Asaas's `dueDate[ge]`/`dueDate[le]`.
 
+#### Dates
+
+Asaas keeps every date in São Paulo time and sends none with a zone, so the package parses what comes back in `AsaasClient::TIMEZONE` (`America/Sao_Paulo`); `setTimezone()` on the result if you want another one. On the way out a date is sent as the calendar day the object says it is, so an explicit `new DateTimeImmutable('2026-10-15')` means October 15 whatever your app's zone. A *relative* date is the one to watch: Asaas checks "not before today" and "not after today" against its own clock, so build it in Asaas's zone:
+
+```php
+$today = new DateTimeImmutable('today', new DateTimeZone(AsaasClient::TIMEZONE));
+```
+
 ### Lists
 
 `list()` returns one page with Asaas's envelope around it. `cursor()` returns a `LazyCollection` that fetches the next page only when the previous one has been consumed.

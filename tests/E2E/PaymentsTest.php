@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
 use SingraWorks\LaravelAsaas\Data\CreatePayment;
 use SingraWorks\LaravelAsaas\Data\Discount;
@@ -65,9 +66,11 @@ it('takes a Pix payment through its life, from creation to restore', function ()
     expect($page)->toHaveCount(1)
         ->and($page->items[0]->id)->toBe($created->id);
 
-    // Yesterday, not today: Asaas reads dates in São Paulo time and rejects
-    // a receipt it sees as tomorrow, which "today" is late in the UTC day.
-    $received = Asaas::payments()->receiveInCash($created->id, new ReceiveInCash(paymentDate: new DateTimeImmutable('yesterday'), value: 12, notifyCustomer: false));
+    // Asaas's "today" is São Paulo's: late in the UTC day it rejects a receipt
+    // dated by the UTC calendar as being tomorrow.
+    $today = new DateTimeImmutable('today', new DateTimeZone(AsaasClient::TIMEZONE));
+
+    $received = Asaas::payments()->receiveInCash($created->id, new ReceiveInCash(paymentDate: $today, value: 12, notifyCustomer: false));
 
     expect($received->status)->toBe(PaymentStatus::ReceivedInCash);
 

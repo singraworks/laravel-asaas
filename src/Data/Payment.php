@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas\Data;
 
 use DateTimeImmutable;
+use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Enums\BillingType;
 use SingraWorks\LaravelAsaas\Enums\PaymentStatus;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
@@ -24,24 +25,24 @@ final class Payment extends Data
      */
     public function __construct(
         public string $id,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public DateTimeImmutable $dateCreated,
         public string $customer,
         public float $value,
         public float $netValue,
         public BillingType $billingType,
         public PaymentStatus $status,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public DateTimeImmutable $dueDate,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public ?DateTimeImmutable $originalDueDate = null,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public ?DateTimeImmutable $paymentDate = null,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public ?DateTimeImmutable $clientPaymentDate = null,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public ?DateTimeImmutable $creditDate = null,
-        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d')]
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public ?DateTimeImmutable $estimatedCreditDate = null,
         public ?string $subscription = null,
         public ?string $installment = null,

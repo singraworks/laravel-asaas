@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Data\Callback;
 use SingraWorks\LaravelAsaas\Data\CreatePayment;
 use SingraWorks\LaravelAsaas\Data\CreditCardSummary;
@@ -114,6 +115,20 @@ it('creates a payment, sending dates and nested objects as Asaas expects them', 
         ->and($payment->refunds)->toBeNull()
         ->and($payment->creditCard)->toBeNull()
         ->and($payment->deleted)->toBeFalse();
+});
+
+it('reads dates in São Paulo time, whatever the application zone', function (): void {
+    expect(config('app.timezone'))->toBe('UTC');
+
+    Http::fake([TestCase::SANDBOX.'/payments/pay_1/pixQrCode' => Http::response([
+        'encodedImage' => 'iVBORw0KGgo=', 'payload' => '000201', 'expirationDate' => '2026-10-15 23:59:59',
+    ])]);
+
+    $expiresAt = Asaas::payments()->pixQrCode('pay_1')->expirationDate;
+
+    expect($expiresAt->getTimezone()->getName())->toBe(AsaasClient::TIMEZONE)
+        ->and($expiresAt->format('Y-m-d H:i:s'))->toBe('2026-10-15 23:59:59')
+        ->and($expiresAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'))->toBe('2026-10-16 02:59:59');
 });
 
 it('reads a paid card payment with refunds', function (): void {

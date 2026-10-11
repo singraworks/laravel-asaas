@@ -16,6 +16,13 @@ use SingraWorks\LaravelAsaas\Resources\Payments;
 final readonly class AsaasClient
 {
     /**
+     * The zone Asaas reads and writes every date in. Dates on the wire carry
+     * no zone, so responses are parsed in this one, and a relative date such
+     * as "today" should be built in it before it is sent.
+     */
+    public const string TIMEZONE = 'America/Sao_Paulo';
+
+    /**
      * @param array<string, array{api_key?: null|string, environment?: null|string}> $accounts the `asaas.accounts` config
      */
     public function __construct(
