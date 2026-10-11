@@ -261,6 +261,17 @@ Event::listen(function (WebhookRejected $rejected): void {
 });
 ```
 
+#### Deliveries that never arrive
+
+Nothing in the application sees a delivery that never reaches it: a webhook deleted on Asaas, disabled, missing its token, or with its queue paused after failures. `asaas:webhook:check` asks Asaas about the webhook for the route, or `--url`, and fails when there is none or when it is disabled, interrupted, penalized or tokenless, saying what to do for each. It also dispatches `WebhookUnhealthy` with the URL, the account, the webhook and the list of `WebhookIssue`s, for an alert of your own. Schedule it:
+
+```php
+Schedule::command('asaas:webhook:check')->hourly();
+Schedule::command('asaas:webhook:check --account=acme')->hourly();
+```
+
+A paused queue keeps events for up to 14 days; `php artisan asaas:webhook` resumes it once the cause is fixed. For accounts kept in a database, loop over them yourself: `Asaas::for($tenant->slug)->webhooks()->forUrl($url)?->issues()` returns the same list, empty when all is well.
+
 To test locally, point a sandbox webhook at the app through a tunnel such as ngrok or Cloudflare Tunnel. `Asaas::webhooks()` also lists, finds, updates and deletes webhooks, and `removeBackoff()` lifts the penalty after a run of failures.
 
 #### Several accounts

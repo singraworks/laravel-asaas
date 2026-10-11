@@ -80,6 +80,10 @@ _Avoid_: webhook log, webhook call
 Why the endpoint refused a delivery: an unknown account, a missing or wrong token, or a malformed body. Dispatched as `WebhookRejected`; nothing of the delivery is stored.
 _Avoid_: failure (that is a request to Asaas going wrong)
 
+**Webhook issue**:
+Something on Asaas's side that keeps a webhook from delivering: not registered, disabled, interrupted, penalized, or without an auth token. `asaas:webhook:check` finds them and dispatches `WebhookUnhealthy`.
+_Avoid_: webhook error, webhook status
+
 ### Failure
 
 **Request failed**:

@@ -12,6 +12,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LoggerInterface;
+use SingraWorks\LaravelAsaas\Console\CheckWebhook;
 use SingraWorks\LaravelAsaas\Console\RegisterWebhook;
 use SingraWorks\LaravelAsaas\Console\RetryWebhooks;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidConfiguration;
@@ -85,7 +86,7 @@ final class AsaasServiceProvider extends ServiceProvider
         $this->registerWebhookRoute();
 
         if ($this->app->runningInConsole()) {
-            $this->commands([RegisterWebhook::class, RetryWebhooks::class]);
+            $this->commands([RegisterWebhook::class, CheckWebhook::class, RetryWebhooks::class]);
         }
     }
 

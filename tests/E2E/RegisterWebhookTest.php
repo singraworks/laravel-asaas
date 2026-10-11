@@ -28,6 +28,15 @@ it('registers the endpoint once, however many times the command runs', function 
             ->and($mine[0]->hasAuthToken)->toBeTrue()
             ->and($mine[0]->enabled)->toBeTrue();
 
+        // A fresh webhook has nothing to report, and one that does not exist is caught.
+        $this->artisan('asaas:webhook:check', ['--url' => $url])
+            ->expectsOutputToContain('The webhook is enabled and delivering.')
+            ->assertSuccessful();
+
+        $this->artisan('asaas:webhook:check', ['--url' => $url.'/nobody'])
+            ->expectsOutputToContain('No webhook on Asaas posts to this URL.')
+            ->assertFailed();
+
         // The same key under a name: the command registers a labelled URL for it.
         config()->set('asaas.accounts.e2e', ['api_key' => getenv(self::API_KEY_VARIABLE)]);
         app()->forgetInstance(AsaasClient::class);
