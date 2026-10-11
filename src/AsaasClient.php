@@ -7,6 +7,7 @@ namespace SingraWorks\LaravelAsaas;
 use SensitiveParameter;
 use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
 use SingraWorks\LaravelAsaas\Resources\Customers;
+use SingraWorks\LaravelAsaas\Resources\Payments;
 
 /**
  * Entry point: one resource per Asaas API section, on the default account
@@ -50,5 +51,10 @@ final readonly class AsaasClient
     public function customers(): Customers
     {
         return new Customers($this->connection);
+    }
+
+    public function payments(): Payments
+    {
+        return new Payments($this->connection);
     }
 }

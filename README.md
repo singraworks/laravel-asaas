@@ -5,7 +5,7 @@
 
 A typed Laravel SDK for the [Asaas](https://www.asaas.com) payments API. Requests and responses are objects, not arrays, so PHPStan checks a call against the API before it runs, and every failure is an exception you can catch by name.
 
-> **Status:** early. Only the Customers resource exists so far; the rest of the API follows the same shape.
+> **Status:** early. Customers and Payments (boleto and Pix) exist so far; the rest of the API follows the same shape.
 
 ## Install
 
@@ -54,6 +54,40 @@ Asaas::customers()->restore($customer->id);
 ```
 
 A request object sends only the fields you set. `UpdateCustomer` leaves the rest untouched on the Asaas side, exactly as the API's `PUT` does.
+
+### Payments
+
+A payment is Asaas's word for a charge. Create one for boleto, Pix or `Undefined` (the customer picks on the invoice page); card data is not taken yet.
+
+```php
+use SingraWorks\LaravelAsaas\Data\CreatePayment;
+use SingraWorks\LaravelAsaas\Data\Discount;
+use SingraWorks\LaravelAsaas\Data\ReceiveInCash;
+use SingraWorks\LaravelAsaas\Data\UpdatePayment;
+use SingraWorks\LaravelAsaas\Enums\BillingType;
+use SingraWorks\LaravelAsaas\Enums\ValueType;
+
+$payment = Asaas::payments()->create(new CreatePayment(
+    customer: $customer->id,
+    billingType: BillingType::Pix,
+    value: 129.9,
+    dueDate: new DateTimeImmutable('+7 days'),
+    discount: new Discount(value: 10, type: ValueType::Percentage, dueDateLimitDays: 0),
+));
+
+$payment->status;                                   // PaymentStatus::Pending
+$payment->invoiceUrl;                               // the page the customer pays on
+Asaas::payments()->pixQrCode($payment->id)->payload;            // "copia e cola"
+Asaas::payments()->identificationField($payment->id)->barCode;  // boleto only
+
+Asaas::payments()->status($payment->id);
+Asaas::payments()->update($payment->id, new UpdatePayment(billingType: BillingType::Pix, value: 150, dueDate: $later));
+Asaas::payments()->receiveInCash($payment->id, new ReceiveInCash(paymentDate: $today, value: 150));
+Asaas::payments()->refund($payment->id);            // whole; pass a RefundPayment for part of it
+Asaas::payments()->delete($payment->id);
+```
+
+`UpdatePayment` always carries `billingType`, `value` and `dueDate`, because Asaas asks for them on every update. `PaymentFilters` turns `dueDateFrom`/`dueDateTo` and the other range pairs into Asaas's `dueDate[ge]`/`dueDate[le]`.
 
 ### Lists
 

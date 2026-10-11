@@ -1,0 +1,69 @@
+{
+    "object": "payment",
+    "id": "pay_080225913252",
+    "dateCreated": "2026-10-01",
+    "customer": "cus_000005401844",
+    "subscription": null,
+    "installment": null,
+    "checkoutSession": null,
+    "paymentLink": null,
+    "value": 129.9,
+    "netValue": 124.9,
+    "originalValue": null,
+    "interestValue": null,
+    "description": "Pedido 056984",
+    "billingType": "PIX",
+    "creditCard": null,
+    "canBePaidAfterDueDate": true,
+    "pixTransaction": null,
+    "pixQrCodeId": null,
+    "status": "PENDING",
+    "dueDate": "2026-10-15",
+    "originalDueDate": "2026-10-15",
+    "paymentDate": null,
+    "clientPaymentDate": null,
+    "installmentNumber": null,
+    "invoiceUrl": "https://sandbox.asaas.com/i/080225913252",
+    "invoiceNumber": "00005101",
+    "externalReference": "056984",
+    "deleted": false,
+    "anticipated": false,
+    "anticipable": false,
+    "creditDate": null,
+    "estimatedCreditDate": null,
+    "transactionReceiptUrl": null,
+    "nossoNumero": "6453",
+    "bankSlipUrl": "https://sandbox.asaas.com/b/pdf/080225913252",
+    "discount": {
+        "value": 10.0,
+        "limitDate": null,
+        "dueDateLimitDays": 0,
+        "type": "PERCENTAGE"
+    },
+    "fine": {
+        "value": 1.0,
+        "type": "PERCENTAGE"
+    },
+    "interest": {
+        "value": 2.0,
+        "type": "PERCENTAGE"
+    },
+    "split": [
+        {
+            "id": "fd41396a-7453-47d0-9411-c8543522591d",
+            "walletId": "7bafd95a-e783-4a62-9be1-23999af742c6",
+            "fixedValue": 20.32,
+            "percentualValue": null,
+            "totalValue": 20.32,
+            "cancellationReason": null,
+            "status": "PENDING",
+            "externalReference": null,
+            "description": null
+        }
+    ],
+    "postalService": false,
+    "daysAfterDueDateToRegistrationCancellation": null,
+    "chargeback": null,
+    "escrow": null,
+    "refunds": null
+}

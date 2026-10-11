@@ -5,26 +5,17 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas\Resources;
 
 use Illuminate\Support\LazyCollection;
-use SingraWorks\LaravelAsaas\Connection;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
 use SingraWorks\LaravelAsaas\Data\Customer;
 use SingraWorks\LaravelAsaas\Data\CustomerFilters;
 use SingraWorks\LaravelAsaas\Data\Page;
 use SingraWorks\LaravelAsaas\Data\UpdateCustomer;
-use Spatie\LaravelData\Data;
 
 /**
  * The `/customers` endpoints.
  */
-final readonly class Customers
+final readonly class Customers extends Resource
 {
-    /**
-     * The largest page Asaas serves; `cursor` walks the list in pages this size.
-     */
-    public const int MAX_LIMIT = 100;
-
-    public function __construct(private Connection $connection) {}
-
     public function create(CreateCustomer $customer): Customer
     {
         return $this->connection->post('customers', $this->payload($customer), Customer::from(...));
@@ -91,24 +82,5 @@ final readonly class Customers
                 $offset += self::MAX_LIMIT;
             } while ($page->hasMore);
         });
-    }
-
-    /**
-     * The fields a request object has set, keyed as Asaas expects them.
-     * `Optional` fields are already gone; only named keys can remain.
-     *
-     * @return array<string, mixed>
-     */
-    private function payload(Data $data): array
-    {
-        $payload = [];
-
-        foreach ($data->toArray() as $field => $value) {
-            if (is_string($field)) {
-                $payload[$field] = $value;
-            }
-        }
-
-        return $payload;
     }
 }

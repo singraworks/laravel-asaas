@@ -8,11 +8,13 @@ use Illuminate\Support\Facades\Facade;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Environment;
 use SingraWorks\LaravelAsaas\Resources\Customers;
+use SingraWorks\LaravelAsaas\Resources\Payments;
 
 /**
  * @method static AsaasClient withApiKey(string $apiKey, ?Environment $environment = null)
  * @method static AsaasClient for(string $account)
  * @method static Customers customers()
+ * @method static Payments payments()
  *
  * @see AsaasClient
  */

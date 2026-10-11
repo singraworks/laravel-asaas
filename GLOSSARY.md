@@ -4,6 +4,12 @@ The words this package uses for the Asaas API inside a Laravel application. Asaa
 
 ## Language
 
+### Asaas objects
+
+**Payment**:
+Asaas's word for a charge (cobrança): one amount, one due date, one customer, settled by boleto, Pix or card. Kept as Asaas uses it, even where English would say charge.
+_Avoid_: charge, invoice, bill, billing (Asaas uses `billingType` only for the means of payment)
+
 ### Access
 
 **Client**:
