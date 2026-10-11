@@ -106,7 +106,7 @@ Asaas::payments()->delete($payment->id);
 
 ### Subscriptions
 
-A subscription generates one payment per cycle, by boleto, Pix or `Undefined`; card subscriptions are not taken yet, though a `CreditCard` one made here is paid through the invoice link. Asaas generates the first payment as the subscription is created.
+A subscription generates one payment per cycle, by boleto, Pix or `Undefined`; card subscriptions are not taken yet, though a `CreditCard` one made here is paid through the invoice link. Asaas generates each payment 40 days before it is due (14 or 7, by account setting), so a first due date inside that window gets its payment at once, and `nextDueDate` moves a cycle on.
 
 ```php
 use SingraWorks\LaravelAsaas\Data\CreateSubscription;
@@ -129,7 +129,7 @@ Asaas::subscriptions()->update($subscription->id, new UpdateSubscription(status:
 Asaas::subscriptions()->delete($subscription->id);
 ```
 
-`UpdateSubscription` sends only what you set. A change reaches the payments generated from then on; `updatePendingPayments: true` carries it to the pending ones already generated. `SubscriptionFilters` leaves removed subscriptions out unless `includeDeleted` or `deletedOnly` asks for them.
+`UpdateSubscription` sends only what you set. A change reaches the payments generated from then on; `updatePendingPayments: true` carries it to the pending ones already generated. `delete()` ends the subscription and removes its pending and overdue payments; `status: SubscriptionStatus::Inactive` pauses it and keeps them. `SubscriptionFilters` leaves removed subscriptions out unless `includeDeleted` or `deletedOnly` asks for them.
 
 #### Dates
 

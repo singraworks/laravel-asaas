@@ -55,7 +55,7 @@ it('takes a Pix subscription through its life, with the payments it generates', 
     expect($page)->toHaveCount(1)
         ->and($page->items[0]->id)->toBe($created->id);
 
-    // Asaas generates the first payment as the subscription is created.
+    // Asaas generates each payment 40 days before it is due, so one due in a week exists already.
     $payments = Asaas::subscriptions()->payments($created->id);
 
     expect($payments)->toHaveCount(1)
@@ -81,7 +81,9 @@ it('takes a Pix subscription through its life, with the payments it generates', 
 
     $inactive = Asaas::subscriptions()->update($created->id, new UpdateSubscription(status: SubscriptionStatus::Inactive));
 
-    expect($inactive->status)->toBe(SubscriptionStatus::Inactive);
+    // Pausing keeps the payments already generated.
+    expect($inactive->status)->toBe(SubscriptionStatus::Inactive)
+        ->and(Asaas::payments()->list(new PaymentFilters(subscription: $created->id)))->toHaveCount(1);
 
     Asaas::subscriptions()->delete($created->id);
 
@@ -90,5 +92,9 @@ it('takes a Pix subscription through its life, with the payments it generates', 
     $deleted = Asaas::subscriptions()->list(new SubscriptionFilters(externalReference: $reference, deletedOnly: true));
 
     expect($deleted)->toHaveCount(1)
-        ->and($deleted->items[0]->deleted)->toBeTrue();
+        ->and($deleted->items[0]->deleted)->toBeTrue()
+        ->and($deleted->items[0]->status)->toBe(SubscriptionStatus::Inactive);
+
+    // Removing it takes the pending payment it generated along.
+    expect(Asaas::payments()->list(new PaymentFilters(subscription: $created->id)))->toHaveCount(0);
 });

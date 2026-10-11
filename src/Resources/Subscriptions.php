@@ -35,8 +35,10 @@ final readonly class Subscriptions extends Resource
     }
 
     /**
-     * No more payments are generated, and Asaas marks it inactive; `list()`
-     * still finds it with `includeDeleted` or `deletedOnly`.
+     * Ends it for good: no more payments, and Asaas removes the pending and
+     * overdue ones it generated. To pause it and keep them, update `status`
+     * to `Inactive` instead. `list()` still finds it with `includeDeleted`
+     * or `deletedOnly`.
      */
     public function delete(string $id): void
     {
