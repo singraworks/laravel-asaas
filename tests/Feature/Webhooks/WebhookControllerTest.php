@@ -135,6 +135,10 @@ it('maps the payment only when asked, reading past fields the package does not k
         ->and($payment->status)->toBe(PaymentStatus::Received)
         ->and($payment->billingType)->toBe(BillingType::Pix)
         ->and($payment->paymentDate->format('Y-m-d'))->toBe('2026-10-12')
+        ->and($payment->confirmedDate->format('Y-m-d'))->toBe('2026-10-12')
+        ->and($payment->lastInvoiceViewedDate->format('Y-m-d H:i:s'))->toBe('2026-10-12 12:54:56')
+        ->and($payment->lastInvoiceViewedDate->getTimezone()->getName())->toBe('America/Sao_Paulo')
+        ->and($payment->lastBankSlipViewedDate)->toBeNull()
         ->and($payment->split)->toHaveCount(1);
 });
 

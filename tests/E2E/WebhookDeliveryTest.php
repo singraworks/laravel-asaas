@@ -71,6 +71,10 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
             ->and($created['account'])->toBeNull()
             ->and($created['payload']['payment']['externalReference'])->toBe($reference);
 
+        // Only webhooks carry these, null until the customer opens the invoice or boleto.
+        // confirmedDate is left out: Asaas sends it only once a payment is confirmed.
+        expect($created['payload']['payment'])->toHaveKeys(['lastInvoiceViewedDate', 'lastBankSlipViewedDate']);
+
         $mapped = WebhookEvent::fromPayload($deleted['payload'])->payment();
 
         expect($mapped)->toBeInstanceOf(Payment::class)
@@ -79,6 +83,13 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
     } finally {
         if ($webhookId !== null) {
             Asaas::webhooks()->delete($webhookId);
+        }
+
+        // ASAAS_E2E_DUMP=path keeps the raw deliveries, one JSON line each, for a look at what Asaas really sends.
+        $dump = getenv('ASAAS_E2E_DUMP');
+
+        if (is_string($dump) && $dump !== '' && is_file($receiver->eventsFile)) {
+            copy($receiver->eventsFile, $dump);
         }
 
         $tunnel->close();

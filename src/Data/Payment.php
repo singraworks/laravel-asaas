@@ -16,6 +16,9 @@ use Spatie\LaravelData\Data;
 /**
  * A payment (Asaas's word for a charge) as Asaas returns it. Fields Asaas
  * leaves out arrive as null; `chargeback` and `escrow` are not read yet.
+ * The two `last…ViewedDate` fields come in every webhook payload and
+ * `confirmedDate` in those of a confirmed payment; on a payment read through
+ * the API all three are null.
  */
 final class Payment extends Data
 {
@@ -44,6 +47,12 @@ final class Payment extends Data
         public ?DateTimeImmutable $creditDate = null,
         #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public ?DateTimeImmutable $estimatedCreditDate = null,
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
+        public ?DateTimeImmutable $confirmedDate = null,
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d H:i:s', timeZone: AsaasClient::TIMEZONE)]
+        public ?DateTimeImmutable $lastInvoiceViewedDate = null,
+        #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d H:i:s', timeZone: AsaasClient::TIMEZONE)]
+        public ?DateTimeImmutable $lastBankSlipViewedDate = null,
         public ?string $subscription = null,
         public ?string $installment = null,
         public ?int $installmentNumber = null,

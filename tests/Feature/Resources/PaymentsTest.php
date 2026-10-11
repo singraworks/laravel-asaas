@@ -113,6 +113,8 @@ it('creates a payment, sending dates and nested objects as Asaas expects them', 
         ->and($payment->split[0]->status)->toBe(SplitStatus::Pending)
         ->and($payment->split[0]->totalValue)->toBe(20.32)
         ->and($payment->refunds)->toBeNull()
+        ->and($payment->confirmedDate)->toBeNull()
+        ->and($payment->lastInvoiceViewedDate)->toBeNull()
         ->and($payment->creditCard)->toBeNull()
         ->and($payment->deleted)->toBeFalse();
 });
