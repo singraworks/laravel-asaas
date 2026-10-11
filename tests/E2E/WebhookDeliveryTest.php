@@ -91,12 +91,7 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
             Asaas::webhooks()->delete($webhookId);
         }
 
-        // ASAAS_E2E_DUMP=path keeps the raw deliveries, one JSON line each, for a look at what Asaas really sends.
-        $dump = getenv('ASAAS_E2E_DUMP');
-
-        if (is_string($dump) && $dump !== '' && is_file($receiver->eventsFile)) {
-            copy($receiver->eventsFile, $dump);
-        }
+        dumpDeliveries($receiver->eventsFile);
 
         $tunnel->close();
         $receiver->stop();
@@ -104,23 +99,58 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
 });
 
 /**
- * Polls until the condition holds, or fails naming what did not happen.
+ * Polls until the condition holds, or fails naming what did not happen and
+ * the last thing the condition saw.
  */
 function waitFor(Closure $condition, int $seconds, string $what): void
 {
     $deadline = microtime(true) + $seconds;
+    $last = 'nothing yet';
 
     do {
         try {
-            if ($condition() === true) {
+            $result = $condition();
+
+            if ($result === true) {
                 return;
             }
-        } catch (Throwable) {
-            // not yet
+
+            $last = 'returned '.var_export($result, true);
+        } catch (Throwable $throwable) {
+            $last = $throwable::class.': '.$throwable->getMessage();
         }
 
         usleep(500_000);
     } while (microtime(true) < $deadline);
 
-    test()->fail(sprintf('Waited %d seconds for %s.', $seconds, $what));
+    test()->fail(sprintf('Waited %d seconds for %s. Last attempt: %s', $seconds, $what, $last));
+}
+
+/**
+ * ASAAS_E2E_DUMP keeps the raw deliveries, one JSON line each, for a look at
+ * what Asaas really sends: a file path, or a directory (made if missing) to
+ * put a timestamped file in. Runs in `finally`, so it only warns: a dump
+ * that cannot be written must not hide why the test failed.
+ */
+function dumpDeliveries(string $eventsFile): void
+{
+    $dump = getenv('ASAAS_E2E_DUMP');
+
+    if (! is_string($dump) || $dump === '' || ! is_file($eventsFile)) {
+        return;
+    }
+
+    if (str_ends_with($dump, '/') || is_dir($dump)) {
+        $dump = mb_rtrim($dump, '/').'/webhook-deliveries-'.date('Ymd-His').'.jsonl';
+    }
+
+    $directory = dirname($dump);
+
+    if ((is_dir($directory) || @mkdir($directory, 0o755, true)) && @copy($eventsFile, $dump)) {
+        fwrite(STDERR, sprintf("\nDeliveries kept in %s\n", $dump));
+
+        return;
+    }
+
+    fwrite(STDERR, sprintf("\nCould not write the deliveries to %s\n", $dump));
 }
