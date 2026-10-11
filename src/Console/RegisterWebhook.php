@@ -25,7 +25,7 @@ final class RegisterWebhook extends Command
         {--url= : Where Asaas should post; the asaas.webhook route by default}
         {--name= : The webhook name on Asaas; the application name by default}
         {--email= : Where Asaas reports failed deliveries; asaas.webhooks.email by default}
-        {--event=* : An event type to observe, repeatable; every PAYMENT_* and SUBSCRIPTION_* type by default}';
+        {--event=* : An event type to observe, repeatable; every PAYMENT_*, SUBSCRIPTION_* and BILL_* type by default}';
 
     protected $description = "Register this application's webhook endpoint on Asaas";
 
@@ -96,7 +96,7 @@ final class RegisterWebhook extends Command
     }
 
     /**
-     * The types named with --event, or every PAYMENT_* and SUBSCRIPTION_* type.
+     * The types named with --event, or every PAYMENT_*, SUBSCRIPTION_* and BILL_* type.
      *
      * @return null|list<EventType> null when a name is not an event type
      */

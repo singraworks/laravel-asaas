@@ -1,0 +1,24 @@
+{
+    "minimumScheduleDate": "2026-10-13",
+    "fee": 1.99,
+    "bankSlipInfo": {
+        "identificationField": "03399777792990000000004751101017181510000002990",
+        "value": 29.9,
+        "dueDate": "2026-10-31",
+        "companyName": null,
+        "bank": "033",
+        "beneficiaryCpfCnpj": "19.540.550/0001-21",
+        "beneficiaryName": "ASAAS GESTAO FINANCEIRA S.A.",
+        "allowChangeValue": false,
+        "minValue": 29.9,
+        "maxValue": 29.9,
+        "discountValue": 0.0,
+        "interestValue": 0.0,
+        "fineValue": 0.0,
+        "originalValue": 29.9,
+        "totalDiscountValue": 0.0,
+        "totalAdditionalValue": 0.0,
+        "totalPaidValue": 0.0,
+        "isOverdue": false
+    }
+}

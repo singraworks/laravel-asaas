@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use SingraWorks\LaravelAsaas\AsaasClient;
+use SingraWorks\LaravelAsaas\Data\Bill;
 use SingraWorks\LaravelAsaas\Data\Payment;
 use SingraWorks\LaravelAsaas\Data\Subscription;
 use SingraWorks\LaravelAsaas\Enums\EventType;
@@ -88,6 +89,16 @@ final readonly class WebhookEvent
     public function subscription(): Subscription
     {
         return $this->resource('subscription', Subscription::from(...));
+    }
+
+    /**
+     * The bill payment the event is about, for the BILL_* events.
+     *
+     * @throws UnexpectedPayload
+     */
+    public function bill(): Bill
+    {
+        return $this->resource('bill', Bill::from(...));
     }
 
     private static function dateTime(mixed $value): ?DateTimeImmutable

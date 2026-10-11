@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 use SingraWorks\BrFields\Documents\Cpf;
+use SingraWorks\LaravelAsaas\Data\Bill;
+use SingraWorks\LaravelAsaas\Data\CreateBill;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
 use SingraWorks\LaravelAsaas\Data\CreatePayment;
 use SingraWorks\LaravelAsaas\Data\CreateSubscription;
@@ -19,7 +21,8 @@ use SingraWorks\LaravelAsaas\Webhooks\WebhookRegistration;
 /**
  * The whole loop, for real: the package exposed through a tunnel, registered
  * on the sandbox, and the events Asaas posts back when a payment and a
- * subscription are created and deleted. Needs cloudflared or ngrok on the machine; skips otherwise.
+ * subscription are created and deleted, and, with a boleto line to pay
+ * (see BillsTest), when a bill is paid. Needs cloudflared or ngrok on the machine; skips otherwise.
  */
 it('receives the events Asaas posts for a payment through a live tunnel', function (): void {
     $tunnel = Tunnel::available();
@@ -44,7 +47,7 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
             email: 'e2e@example.com',
             authToken: $receiver->webhookToken,
             name: 'E2E '.$reference,
-            events: [EventType::PaymentCreated, EventType::PaymentDeleted, EventType::SubscriptionCreated, EventType::SubscriptionDeleted],
+            events: [EventType::PaymentCreated, EventType::PaymentDeleted, EventType::SubscriptionCreated, EventType::SubscriptionDeleted, EventType::BillCreated],
         ))->webhook->id;
 
         $customer = Asaas::customers()->create(new CreateCustomer(name: 'E2E '.$reference, cpfCnpj: Cpf::generate(), notificationDisabled: true));
@@ -71,6 +74,9 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
         ));
         Asaas::subscriptions()->delete($subscription->id);
 
+        $line = self::billIdentificationField();
+        $bill = $line === null ? null : Asaas::bills()->pay(new CreateBill(identificationField: $line, description: 'E2E '.$reference, externalReference: $reference));
+
         $about = fn (string $event): array => array_values(array_filter(
             $receiver->events(),
             fn (array $received): bool => $received['event'] === $event && ($received['payload']['payment']['id'] ?? null) === $payment->id,
@@ -81,11 +87,17 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
             fn (array $received): bool => $received['event'] === $event && ($received['payload']['subscription']['id'] ?? null) === $subscription->id,
         ));
 
+        $aboutBill = fn (): array => array_values(array_filter(
+            $receiver->events(),
+            fn (array $received): bool => $received['event'] === 'BILL_CREATED' && ($received['payload']['bill']['id'] ?? null) === $bill?->id,
+        ));
+
         waitFor(
             fn (): bool => $about('PAYMENT_CREATED') !== [] && $about('PAYMENT_DELETED') !== []
-                && $aboutSubscription('SUBSCRIPTION_CREATED') !== [] && $aboutSubscription('SUBSCRIPTION_DELETED') !== [],
+                && $aboutSubscription('SUBSCRIPTION_CREATED') !== [] && $aboutSubscription('SUBSCRIPTION_DELETED') !== []
+                && ($bill === null || $aboutBill() !== []),
             seconds: 90,
-            what: 'the payment and subscription events to arrive',
+            what: 'the payment, subscription and bill events to arrive',
         );
 
         $created = $about('PAYMENT_CREATED')[0];
@@ -118,7 +130,18 @@ it('receives the events Asaas posts for a payment through a live tunnel', functi
                 ->and($mappedSubscription->id)->toBe($subscription->id)
                 ->and($mappedSubscription->externalReference)->toBe($reference);
         }
+
+        if ($bill instanceof Bill) {
+            $mappedBill = WebhookEvent::fromPayload($aboutBill()[0]['payload'])->bill();
+
+            expect($mappedBill->id)->toBe($bill->id)
+                ->and($mappedBill->externalReference)->toBe($reference);
+        }
     } finally {
+        if (isset($bill) && $bill?->canBeCancelled) {
+            Asaas::bills()->cancel($bill->id);
+        }
+
         if ($webhookId !== null) {
             Asaas::webhooks()->delete($webhookId);
         }

@@ -16,10 +16,17 @@ mutates(RegisterWebhook::class, AsaasClient::class);
  */
 function defaultEventNames(): array
 {
-    return array_values(array_map(
-        static fn (EventType $type): string => $type->value,
-        array_filter(EventType::cases(), static fn (EventType $type): bool => str_starts_with($type->value, 'PAYMENT_') || str_starts_with($type->value, 'SUBSCRIPTION_')),
-    ));
+    $names = [];
+
+    foreach (['PAYMENT_', 'SUBSCRIPTION_', 'BILL_'] as $prefix) {
+        foreach (EventType::cases() as $type) {
+            if (str_starts_with($type->value, $prefix)) {
+                $names[] = $type->value;
+            }
+        }
+    }
+
+    return $names;
 }
 
 /**

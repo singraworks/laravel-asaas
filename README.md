@@ -5,7 +5,7 @@
 
 A typed Laravel SDK for the [Asaas](https://www.asaas.com) payments API. Requests and responses are objects, not arrays, so PHPStan checks a call against the API before it runs, and every failure is an exception you can catch by name.
 
-> **Status:** early. Customers, Payments (boleto and Pix), Subscriptions and Webhooks exist so far; the rest of the API follows the same shape.
+> **Status:** early. Customers, Payments (boleto and Pix), Subscriptions, Bills (paying boletos) and Webhooks exist so far; the rest of the API follows the same shape.
 
 ## Install
 
@@ -139,6 +139,35 @@ Asaas keeps every date in São Paulo time and sends none with a zone, so the pac
 $today = new DateTimeImmutable('today', new DateTimeZone(AsaasClient::TIMEZONE));
 ```
 
+### Bills
+
+A bill is a boleto the account pays out of its own balance, Asaas's "Pague Contas".[^bills-sandbox] Simulate first: it reads the digitable line back and quotes the fee and the earliest date it can be scheduled for.
+
+```php
+use SingraWorks\LaravelAsaas\Data\CreateBill;
+use SingraWorks\LaravelAsaas\Enums\BillStatus;
+
+$simulation = Asaas::bills()->simulate($digitableLine);
+$simulation->bankSlipInfo->value;                   // what the boleto is worth today
+$simulation->bankSlipInfo->beneficiaryCpfCnpj;      // Cpf|Cnpj
+$simulation->fee;
+
+if (Asaas::finance()->balance() >= $simulation->bankSlipInfo->value + $simulation->fee) {
+    $bill = Asaas::bills()->pay(new CreateBill(
+        identificationField: $digitableLine,
+        scheduleDate: new DateTimeImmutable('+2 days'),  // omit to pay today; an overdue boleto cannot be scheduled
+        description: 'Energia 10/2026',
+        externalReference: 'ap-4411',
+    ));
+}
+
+$bill->status->isFinal();                            // false while Pending, BankProcessing or in risk analysis
+Asaas::bills()->cancel($bill->id);                   // while $bill->canBeCancelled
+Asaas::bills()->list(BillStatus::Failed)->items[0]->failReasons;
+```
+
+`pay()` and `create()` are the same call. Asaas accepting the request is not the payment: follow the `BILL_*` webhook events, where `$webhook->bill()` carries the bill, to learn when it is `Paid`, or `Failed` with its `failReasons`. `value` and `dueDate` are for boletos that do not carry them, such as card statements; `discount`, `interest` and `fine` are amounts, and utility bills and taxes refuse a discount.
+
 ### Lists
 
 `list()` returns one page with Asaas's envelope around it. `cursor()` returns a `LazyCollection` that fetches the next page only when the previous one has been consumed.
@@ -208,7 +237,7 @@ php artisan migrate
 Then register the endpoint on Asaas, with the same secret:
 
 ```bash
-php artisan asaas:webhook                   # registers route('asaas.webhook') for every PAYMENT_* and SUBSCRIPTION_* event
+php artisan asaas:webhook                   # registers route('asaas.webhook') for every PAYMENT_*, SUBSCRIPTION_* and BILL_* event
 php artisan asaas:webhook --url=https://abc.ngrok.app/asaas/webhook --event=PAYMENT_RECEIVED --event=PAYMENT_OVERDUE
 ```
 
@@ -235,7 +264,7 @@ final class RecordPayment
 }
 ```
 
-The endpoint checks the `asaas-access-token` header, stores the event in `asaas_received_webhooks`, answers 200, and queues a job that dispatches `WebhookReceived` (on `asaas.webhooks.queue`, or your default queue). A redelivery of an event already stored is answered 200 and ignored. Leave your listener synchronous: it already runs on a worker, and the job can only record whether listeners ran if they run inside it. A listener with `ShouldQueue` counts as processed the moment it is queued. `$webhook->payment()` maps the payload into a `Payment` only when you call it, and `$webhook->subscription()` into a `Subscription` for the `SUBSCRIPTION_*` events, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. The payment in a delivery is the payment as it stood when Asaas sent it, not when the event happened: a `PAYMENT_CREATED` delivered after a quick delete already says `deleted: true`. Take the event type as what happened, and the payload as the latest state. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
+The endpoint checks the `asaas-access-token` header, stores the event in `asaas_received_webhooks`, answers 200, and queues a job that dispatches `WebhookReceived` (on `asaas.webhooks.queue`, or your default queue). A redelivery of an event already stored is answered 200 and ignored. Leave your listener synchronous: it already runs on a worker, and the job can only record whether listeners ran if they run inside it. A listener with `ShouldQueue` counts as processed the moment it is queued. `$webhook->payment()` maps the payload into a `Payment` only when you call it, `$webhook->subscription()` into a `Subscription` for the `SUBSCRIPTION_*` events and `$webhook->bill()` into a `Bill` for the `BILL_*` ones, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. The payment in a delivery is the payment as it stood when Asaas sent it, not when the event happened: a `PAYMENT_CREATED` delivered after a quick delete already says `deleted: true`. Take the event type as what happened, and the payload as the latest state. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
 
 #### What arrived, and what failed
 
@@ -356,6 +385,8 @@ The package uses Laravel's HTTP client, so `Http::fake()` works as it does anywh
 Http::fake(['https://api-sandbox.asaas.com/v3/customers' => Http::response(['id' => 'cus_1', 'name' => 'Ana', 'dateCreated' => '2026-10-10'])]);
 ```
 
+Against the sandbox itself, `Asaas::sandbox()` does what a customer or a bank would: `confirmPayment($id)` marks a payment paid, which is also how a sandbox account gets balance, and `overduePayment($id)` makes one overdue without waiting. It throws `SandboxOnly` on a production key, before any request.
+
 ## Development
 
 ```bash
@@ -372,7 +403,11 @@ composer ci:check       # what CI runs
 
 One e2e test receives real deliveries: it serves the package behind PHP's built-in server, opens a tunnel to it, registers that URL on the sandbox, creates and deletes a payment, and waits up to 90 seconds for `PAYMENT_CREATED` and `PAYMENT_DELETED` to arrive, each stored and processed once. It needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (no account) or [`ngrok`](https://ngrok.com/download) (auth token configured) on the machine and skips otherwise; `ASAAS_E2E_TUNNEL=cloudflared|ngrok` picks one when both are present. It deletes its webhook when done, so a run never leaves the sandbox posting into the void.
 
+The bill test pays a real sandbox boleto, so it needs one: export the digitable line of a sandbox boleto as `ASAAS_E2E_BILL_IDENTIFICATION_FIELD`; without it the test skips, and the delivery test leaves bills out. The test cancels the bill when Asaas still allows it; a bill that went through spends the line, and the next run needs a new one. It does not pass yet.[^bills-sandbox]
+
 Thresholds are in [`composer.json`](composer.json). Coverage needs [pcov](https://github.com/krakjoe/pcov) or Xdebug. CI runs the gate for every pairing of PHP 8.4 or 8.5 with Laravel 12 or 13, each against both the lowest and the highest dependency sets. Domain terms are in [`GLOSSARY.md`](GLOSSARY.md).
+
+[^bills-sandbox]: Bills are not yet verified against the sandbox. Paying a boleto there fails with `Boleto não registrado na rede bancária`, for boletos issued through the API and from the sandbox panel alike, with or without waiting minutes for registration. The calls follow the API reference and pass the package's own tests; the question is with Asaas support (October 2026).
 
 ## License
 

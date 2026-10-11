@@ -6,8 +6,9 @@ namespace SingraWorks\LaravelAsaas\Enums;
 
 /**
  * Every event a webhook can observe, as Asaas names them. The package maps
- * the `payment` object of the PAYMENT_* events and the `subscription` object
- * of the SUBSCRIPTION_* ones; the others arrive with their raw payload.
+ * the `payment` object of the PAYMENT_* events, the `subscription` object of
+ * the SUBSCRIPTION_* ones and the `bill` object of the BILL_* ones; the
+ * others arrive with their raw payload.
  */
 enum EventType: string
 {
@@ -138,13 +139,13 @@ enum EventType: string
 
     /**
      * What a webhook observes unless told otherwise: the types whose
-     * payload the package maps, PAYMENT_* and SUBSCRIPTION_*.
+     * payload the package maps: PAYMENT_*, SUBSCRIPTION_* and BILL_*.
      *
      * @return list<self>
      */
     public static function defaults(): array
     {
-        return [...self::payments(), ...self::subscriptions()];
+        return [...self::payments(), ...self::subscriptions(), ...self::bills()];
     }
 
     /**
@@ -165,6 +166,16 @@ enum EventType: string
     public static function subscriptions(): array
     {
         return self::prefixed('SUBSCRIPTION_');
+    }
+
+    /**
+     * Every BILL_* type.
+     *
+     * @return list<self>
+     */
+    public static function bills(): array
+    {
+        return self::prefixed('BILL_');
     }
 
     /**

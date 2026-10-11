@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas;
 
 use SensitiveParameter;
+use SingraWorks\LaravelAsaas\Exceptions\SandboxOnly;
 use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
+use SingraWorks\LaravelAsaas\Resources\Bills;
 use SingraWorks\LaravelAsaas\Resources\Customers;
+use SingraWorks\LaravelAsaas\Resources\Finance;
 use SingraWorks\LaravelAsaas\Resources\Payments;
+use SingraWorks\LaravelAsaas\Resources\Sandbox;
 use SingraWorks\LaravelAsaas\Resources\Subscriptions;
 use SingraWorks\LaravelAsaas\Resources\Webhooks;
 
@@ -73,8 +77,32 @@ final readonly class AsaasClient
         return new Subscriptions($this->connection);
     }
 
+    public function bills(): Bills
+    {
+        return new Bills($this->connection);
+    }
+
+    public function finance(): Finance
+    {
+        return new Finance($this->connection);
+    }
+
     public function webhooks(): Webhooks
     {
         return new Webhooks($this->connection);
+    }
+
+    /**
+     * The sandbox-only actions, for a client whose key is a sandbox one.
+     *
+     * @throws SandboxOnly for a production key
+     */
+    public function sandbox(): Sandbox
+    {
+        if ($this->connection->environment !== Environment::Sandbox) {
+            throw SandboxOnly::inProduction();
+        }
+
+        return new Sandbox($this->connection);
     }
 }

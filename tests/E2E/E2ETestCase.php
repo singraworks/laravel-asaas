@@ -21,6 +21,13 @@ abstract class E2ETestCase extends Orchestra
     public const string API_KEY_VARIABLE = 'ASAAS_SANDBOX_API_KEY';
 
     /**
+     * The digitable line of a boleto the sandbox can pay: one issued from
+     * the sandbox panel, since a boleto the API issues may wait a long time
+     * to be registered with the banking network. A line is spent once paid.
+     */
+    public const string BILL_LINE_VARIABLE = 'ASAAS_E2E_BILL_IDENTIFICATION_FIELD';
+
+    /**
      * Customers a test created, deleted once it finishes so the sandbox
      * does not pile up. A test that deletes its own customer restores it
      * or removes the id from here.
@@ -59,6 +66,16 @@ abstract class E2ETestCase extends Orchestra
     protected static function reference(): string
     {
         return 'e2e-'.date('Ymd-His').'-'.bin2hex(random_bytes(2));
+    }
+
+    /**
+     * The boleto to pay, or null when none is given.
+     */
+    protected static function billIdentificationField(): ?string
+    {
+        $line = getenv(self::BILL_LINE_VARIABLE);
+
+        return is_string($line) && mb_trim($line) !== '' ? mb_trim($line) : null;
     }
 
     /**

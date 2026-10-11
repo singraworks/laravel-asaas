@@ -1,0 +1,20 @@
+{
+    "object": "bill",
+    "id": "f1bce822-6f37-4905-8de8-f1af9f2f4bab",
+    "status": "PENDING",
+    "value": 29.9,
+    "discount": 0.0,
+    "interest": 0.0,
+    "fine": 0.0,
+    "identificationField": "03399.77779 29900.000000 04751.101017 1 81510000002990",
+    "dueDate": "2026-10-31",
+    "scheduleDate": "2026-10-13",
+    "paymentDate": null,
+    "fee": 1.99,
+    "description": "Celular 10/2026",
+    "companyName": null,
+    "transactionReceiptUrl": null,
+    "canBeCancelled": true,
+    "externalReference": "ap-4411",
+    "failReasons": null
+}

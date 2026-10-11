@@ -14,6 +14,14 @@ _Avoid_: charge, invoice, bill, billing (Asaas uses `billingType` only for the m
 Asaas's recurring charge (assinatura): a template that generates one payment per cycle for a customer, until an end date, a number of payments, or removal.
 _Avoid_: plan (that is the application's product), recurrence, membership
 
+**Bill**:
+A boleto the account pays out of its own balance (Pague Contas), found by its digitable line; the opposite direction from a payment. `Data\Bill`, `Asaas::bills()`.
+_Avoid_: bill payment (the object, not the act), payable, boleto (which also names a payment's means)
+
+**Sandbox action**:
+A thing only the sandbox can do, standing in for a customer or a bank: confirming a payment, making one overdue. `Asaas::sandbox()`, refused to a production key.
+_Avoid_: test helper, mock
+
 ### Access
 
 **Client**:
