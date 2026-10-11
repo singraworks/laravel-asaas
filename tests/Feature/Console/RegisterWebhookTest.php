@@ -74,10 +74,47 @@ it('updates the webhook Asaas already posts to that URL, and revives it', functi
             'email' => 'ops@example.com',
             'events' => paymentEventNames(),
             'authToken' => TestCase::WEBHOOK_TOKEN,
+            'sendType' => 'SEQUENTIALLY',
             'enabled' => true,
             'interrupted' => false,
         ]);
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && $request->url() === TestCase::SANDBOX.'/webhooks');
+});
+
+it('registers for a named account at a URL carrying its label', function (): void {
+    Http::fake([
+        TestCase::PRODUCTION.'/webhooks?*' => Http::response(['object' => 'list', 'hasMore' => false, 'totalCount' => 0, 'limit' => 100, 'offset' => 0, 'data' => []]),
+        TestCase::PRODUCTION.'/webhooks' => Http::response(TestCase::fixture('webhook')),
+    ]);
+
+    $this->artisan('asaas:webhook', ['--account' => 'tenant-a', '--email' => 'ops@example.com'])
+        ->expectsOutputToContain('Webhook created on Asaas production for account "tenant-a".')
+        ->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && $request->url() === TestCase::PRODUCTION.'/webhooks'
+        && $request['url'] === 'http://localhost/asaas/webhook/tenant-a'
+        && $request['authToken'] === TestCase::WEBHOOK_TOKEN);
+});
+
+it('registers an account with its own token when it has one', function (): void {
+    fakeWebhookList([]);
+
+    $this->artisan('asaas:webhook', ['--account' => 'tenant-b', '--email' => 'ops@example.com'])->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && $request['url'] === 'http://localhost/asaas/webhook/tenant-b'
+        && $request['authToken'] === TestCase::TENANT_B_TOKEN);
+});
+
+it('refuses an account that is not configured', function (): void {
+    Http::fake();
+
+    $this->artisan('asaas:webhook', ['--account' => 'nobody', '--email' => 'ops@example.com'])
+        ->expectsOutputToContain('No Asaas account named "nobody" is configured')
+        ->assertFailed();
+
+    Http::assertNothingSent();
 });
 
 it('takes the URL, the events and the email from options and config', function (): void {

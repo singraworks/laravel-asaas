@@ -8,19 +8,20 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use SingraWorks\LaravelAsaas\AsaasClient;
-use SingraWorks\LaravelAsaas\Data\CreateWebhook;
-use SingraWorks\LaravelAsaas\Data\UpdateWebhook;
-use SingraWorks\LaravelAsaas\Data\Webhook;
 use SingraWorks\LaravelAsaas\Enums\EventType;
+use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookRegistration;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
 /**
- * Registers the package's endpoint as a webhook on Asaas, or brings the one
- * already registered for that URL up to date. Running it twice never makes
- * two webhooks.
+ * Registers the package's endpoint as a webhook on Asaas, for the default
+ * account or one named in `asaas.accounts`, through `Webhooks::register()`,
+ * so running it twice never makes two webhooks.
  */
 final class RegisterWebhook extends Command
 {
     protected $signature = 'asaas:webhook
+        {--account= : A name under asaas.accounts to register for; the default account otherwise}
         {--url= : Where Asaas should post; the asaas.webhook route by default}
         {--name= : The webhook name on Asaas; the application name by default}
         {--email= : Where Asaas reports failed deliveries; asaas.webhooks.email by default}
@@ -28,11 +29,24 @@ final class RegisterWebhook extends Command
 
     protected $description = "Register this application's webhook endpoint on Asaas";
 
-    public function handle(AsaasClient $asaas, Config $config, UrlGenerator $url): int
+    public function handle(AsaasClient $asaas, Config $config, UrlGenerator $url, WebhookTokens $tokens): int
     {
-        $token = $config->get('asaas.webhooks.token');
+        $account = $this->option('account');
+        $account = is_string($account) && $account !== '' ? $account : null;
 
-        if (! is_string($token) || $token === '') {
+        if ($account !== null) {
+            try {
+                $asaas = $asaas->for($account);
+            } catch (UnknownAccount $unknownAccount) {
+                $this->components->error($unknownAccount->getMessage());
+
+                return self::FAILURE;
+            }
+        }
+
+        $token = $tokens->tokenFor($account);
+
+        if ($token === null) {
             $this->components->error('Set ASAAS_WEBHOOK_TOKEN first: the endpoint only exists with a secret, and Asaas needs the same one.');
 
             return self::FAILURE;
@@ -53,40 +67,30 @@ final class RegisterWebhook extends Command
         }
 
         $endpoint = $this->option('url');
-        $endpoint = is_string($endpoint) && $endpoint !== '' ? $endpoint : $url->route('asaas.webhook');
+        $endpoint = is_string($endpoint) && $endpoint !== '' ? $endpoint : $url->route('asaas.webhook', ['account' => $account]);
 
         $name = $this->option('name');
         $appName = $config->get('app.name');
         $name = is_string($name) && $name !== '' ? $name : (is_string($appName) ? $appName : 'Laravel');
 
-        $existing = $this->existing($asaas, $endpoint);
-
-        $webhook = $existing instanceof Webhook
-            ? $asaas->webhooks()->update($existing->id, new UpdateWebhook(
-                name: $name,
-                email: $email,
-                events: $events,
-                authToken: $token,
-                enabled: true,
-                interrupted: false,
-            ))
-            : $asaas->webhooks()->create(new CreateWebhook(
-                name: $name,
-                url: $endpoint,
-                email: $email,
-                events: $events,
-                authToken: $token,
-            ));
+        $registration = $asaas->webhooks()->register(new WebhookRegistration(
+            url: $endpoint,
+            email: $email,
+            authToken: $token,
+            name: $name,
+            events: $events,
+        ));
 
         $this->components->info(sprintf(
-            'Webhook %s on Asaas %s.',
-            $existing instanceof Webhook ? 'updated' : 'created',
+            'Webhook %s on Asaas %s%s.',
+            $registration->created ? 'created' : 'updated',
             $asaas->environment()->value,
+            $account === null ? '' : sprintf(' for account "%s"', $account),
         ));
-        $this->components->twoColumnDetail('Id', $webhook->id);
-        $this->components->twoColumnDetail('URL', $webhook->url);
-        $this->components->twoColumnDetail('Events', (string) count($webhook->events));
-        $this->components->twoColumnDetail('Failures go to', $webhook->email);
+        $this->components->twoColumnDetail('Id', $registration->webhook->id);
+        $this->components->twoColumnDetail('URL', $registration->webhook->url);
+        $this->components->twoColumnDetail('Events', (string) count($registration->webhook->events));
+        $this->components->twoColumnDetail('Failures go to', $registration->webhook->email);
 
         return self::SUCCESS;
     }
@@ -102,10 +106,7 @@ final class RegisterWebhook extends Command
         $names = $this->option('event');
 
         if ($names === []) {
-            return array_values(array_filter(
-                EventType::cases(),
-                static fn (EventType $type): bool => str_starts_with($type->value, 'PAYMENT_'),
-            ));
+            return EventType::payments();
         }
 
         $events = [];
@@ -146,19 +147,5 @@ final class RegisterWebhook extends Command
         $email = $this->ask('Which email should Asaas write to when deliveries fail?');
 
         return is_string($email) && $email !== '' ? $email : null;
-    }
-
-    /**
-     * The webhook Asaas already posts to this URL, if any.
-     */
-    private function existing(AsaasClient $asaas, string $endpoint): ?Webhook
-    {
-        foreach ($asaas->webhooks()->list(limit: 100)->items as $webhook) {
-            if ($webhook->url === $endpoint) {
-                return $webhook;
-            }
-        }
-
-        return null;
     }
 }

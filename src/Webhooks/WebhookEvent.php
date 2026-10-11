@@ -25,6 +25,7 @@ final readonly class WebhookEvent
     /**
      * @param string $event the event name as Asaas sent it
      * @param null|EventType $type the same name as the package knows it, or null for one it does not yet
+     * @param null|string $account the account label from the endpoint's URL, null for the bare path
      * @param array<string, mixed> $payload the whole body, resource object included
      */
     private function __construct(
@@ -34,15 +35,17 @@ final readonly class WebhookEvent
         public ?DateTimeImmutable $dateCreated,
         public ?string $accountId,
         public ?string $ownerId,
+        public ?string $account,
         public array $payload,
     ) {}
 
     /**
      * @param array<string, mixed> $payload
+     * @param null|string $account the label the delivery was addressed to, see `AccountResolver`
      *
      * @throws InvalidWebhook when the body has no id or no event name
      */
-    public static function fromPayload(array $payload): self
+    public static function fromPayload(array $payload, ?string $account = null): self
     {
         $id = $payload['id'] ?? null;
         $event = $payload['event'] ?? null;
@@ -51,16 +54,17 @@ final readonly class WebhookEvent
             throw InvalidWebhook::malformed();
         }
 
-        $account = $payload['account'] ?? null;
-        $account = is_array($account) ? $account : [];
+        $source = $payload['account'] ?? null;
+        $source = is_array($source) ? $source : [];
 
         return new self(
             $id,
             $event,
             EventType::tryFrom($event),
             self::dateTime($payload['dateCreated'] ?? null),
-            self::string($account['id'] ?? null),
-            self::string($account['ownerId'] ?? null),
+            self::string($source['id'] ?? null),
+            self::string($source['ownerId'] ?? null),
+            $account,
             $payload,
         );
     }

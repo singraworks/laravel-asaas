@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Enums\EventType;
 use SingraWorks\LaravelAsaas\Facades\Asaas;
 
@@ -26,9 +27,19 @@ it('registers the endpoint once, however many times the command runs', function 
             ->and($mine[0]->events)->toBe([EventType::PaymentReceived])
             ->and($mine[0]->hasAuthToken)->toBeTrue()
             ->and($mine[0]->enabled)->toBeTrue();
+
+        // The same key under a name: the command registers a labelled URL for it.
+        config()->set('asaas.accounts.e2e', ['api_key' => getenv(self::API_KEY_VARIABLE)]);
+        app()->forgetInstance(AsaasClient::class);
+
+        $this->artisan('asaas:webhook', ['--account' => 'e2e', '--url' => $url.'/e2e', '--email' => 'e2e@example.com', '--name' => 'E2E '.$reference.' account'])
+            ->expectsOutputToContain('Webhook created on Asaas sandbox for account "e2e".')
+            ->assertSuccessful();
+
+        expect(Asaas::webhooks()->forUrl($url.'/e2e'))->not->toBeNull();
     } finally {
         foreach (Asaas::webhooks()->list(limit: 100)->items as $webhook) {
-            if ($webhook->url === $url) {
+            if (str_starts_with($webhook->url, $url)) {
                 Asaas::webhooks()->delete($webhook->id);
             }
         }

@@ -135,4 +135,17 @@ enum EventType: string
     case PixAutomaticRecurringPaymentInstructionRefused = 'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_REFUSED';
     case PixAutomaticRecurringPaymentInstructionCancelled = 'PIX_AUTOMATIC_RECURRING_PAYMENT_INSTRUCTION_CANCELLED';
     case PixAutomaticRecurringEligibilityUpdated = 'PIX_AUTOMATIC_RECURRING_ELIGIBILITY_UPDATED';
+
+    /**
+     * Every PAYMENT_* type: what a webhook observes unless told otherwise.
+     *
+     * @return list<self>
+     */
+    public static function payments(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            static fn (self $type): bool => str_starts_with($type->value, 'PAYMENT_'),
+        ));
+    }
 }

@@ -13,8 +13,10 @@ use SingraWorks\LaravelAsaas\Enums\SendType;
 use SingraWorks\LaravelAsaas\Facades\Asaas;
 use SingraWorks\LaravelAsaas\Resources\Webhooks;
 use SingraWorks\LaravelAsaas\Tests\TestCase;
+use SingraWorks\LaravelAsaas\Webhooks\Registration;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookRegistration;
 
-mutates(Webhooks::class, Webhook::class, CreateWebhook::class, UpdateWebhook::class);
+mutates(Webhooks::class, Webhook::class, CreateWebhook::class, UpdateWebhook::class, Registration::class, WebhookRegistration::class);
 
 it('creates a webhook, sending events and send type as their names', function (): void {
     Http::fake([TestCase::SANDBOX.'/webhooks' => Http::response(TestCase::fixture('webhook'))]);
@@ -66,6 +68,34 @@ it('finds, updates, deletes and lifts the backoff of a webhook', function (): vo
         fn (Request $request): bool => $request->method() === 'DELETE' && $request->url() === TestCase::SANDBOX.'/webhooks/w_1',
         fn (Request $request): bool => $request->method() === 'POST' && $request->url() === TestCase::SANDBOX.'/webhooks/w_1/removeBackoff',
     ]);
+});
+
+it('registers a URL once: creating, then updating what it finds there', function (): void {
+    Http::fake([
+        TestCase::SANDBOX.'/webhooks?*' => Http::sequence()
+            ->push(['object' => 'list', 'hasMore' => false, 'totalCount' => 0, 'limit' => 100, 'offset' => 0, 'data' => []])
+            ->push(['object' => 'list', 'hasMore' => false, 'totalCount' => 1, 'limit' => 100, 'offset' => 0, 'data' => [TestCase::fixture('webhook')]]),
+        TestCase::SANDBOX.'/webhooks' => Http::response(TestCase::fixture('webhook')),
+        TestCase::SANDBOX.'/webhooks/*' => Http::response(TestCase::fixture('webhook')),
+    ]);
+
+    $registration = new WebhookRegistration(url: 'https://example.com/asaas/webhook', email: 'ops@example.com', authToken: TestCase::WEBHOOK_TOKEN, name: 'Orders');
+
+    $first = Asaas::webhooks()->register($registration);
+    $second = Asaas::webhooks()->register($registration);
+
+    expect($first)->toBeInstanceOf(Registration::class)
+        ->and($first->created)->toBeTrue()
+        ->and($first->webhook)->toBeInstanceOf(Webhook::class)
+        ->and($second->created)->toBeFalse();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && $request->url() === TestCase::SANDBOX.'/webhooks'
+        && count($request['events']) === count(EventType::payments()));
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
+        && $request->url() === TestCase::SANDBOX.'/webhooks/bbf67496-1379-4b6d-a348-fd5fa229f1c'
+        && $request['enabled'] === true
+        && $request['interrupted'] === false);
 });
 
 it('lists webhooks one page at a time', function (): void {

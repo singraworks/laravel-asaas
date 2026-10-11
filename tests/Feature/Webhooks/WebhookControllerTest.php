@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use SingraWorks\LaravelAsaas\Account;
+use SingraWorks\LaravelAsaas\AccountResolver;
+use SingraWorks\LaravelAsaas\ConfigAccountResolver;
 use SingraWorks\LaravelAsaas\Data\Payment;
 use SingraWorks\LaravelAsaas\Enums\BillingType;
 use SingraWorks\LaravelAsaas\Enums\EventType;
@@ -13,25 +16,73 @@ use SingraWorks\LaravelAsaas\Events\WebhookReceived;
 use SingraWorks\LaravelAsaas\Exceptions\AsaasException;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
 use SingraWorks\LaravelAsaas\Exceptions\UnexpectedPayload;
+use SingraWorks\LaravelAsaas\Tests\Support\InMemoryAccountResolver;
 use SingraWorks\LaravelAsaas\Tests\TestCase;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookEvent;
+use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
-mutates(WebhookController::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class);
+mutates(WebhookController::class, WebhookEvent::class, WebhookReceived::class, InvalidWebhook::class, UnexpectedPayload::class, WebhookTokens::class, ConfigAccountResolver::class);
 
 /**
  * @param array<string, mixed> $body
  */
-function deliver(array $body, ?string $token = TestCase::WEBHOOK_TOKEN): TestResponse
+function deliver(array $body, ?string $token = TestCase::WEBHOOK_TOKEN, ?string $account = null): TestResponse
 {
     $headers = $token === null ? [] : ['asaas-access-token' => $token];
 
-    return test()->postJson(route('asaas.webhook'), $body, $headers);
+    return test()->postJson(route('asaas.webhook', ['account' => $account]), $body, $headers);
 }
 
-it('registers the endpoint at the configured path', function (): void {
+it('registers the endpoint at the configured path, with room for an account label', function (): void {
     expect(Route::has('asaas.webhook'))->toBeTrue()
-        ->and(route('asaas.webhook', absolute: false))->toBe('/asaas/webhook');
+        ->and(route('asaas.webhook', absolute: false))->toBe('/asaas/webhook')
+        ->and(route('asaas.webhook', ['account' => 'acme'], absolute: false))->toBe('/asaas/webhook/acme');
+});
+
+it('accepts a delivery for a configured account with the shared token, and labels the event', function (): void {
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), account: 'tenant-a')->assertOk();
+    deliver(TestCase::fixture('webhook-event'), account: 'nobody')->assertStatus(401);
+
+    Event::assertDispatchedTimes(WebhookReceived::class, 1);
+    Event::assertDispatched(WebhookReceived::class, fn (WebhookReceived $received): bool => $received->webhook->account === 'tenant-a');
+});
+
+it("expects a configured account's own token when it has one", function (): void {
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::TENANT_B_TOKEN, account: 'tenant-b')->assertOk();
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::WEBHOOK_TOKEN, account: 'tenant-b')->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::TENANT_B_TOKEN)->assertStatus(401);
+
+    Event::assertDispatchedTimes(WebhookReceived::class, 1);
+});
+
+it('lets the application serve accounts, and their tokens, from anywhere', function (): void {
+    InMemoryAccountResolver::$accounts = ['acme' => new Account(TestCase::SANDBOX_KEY, webhookToken: 'acme-secret-0123456789abcdef0123456789')];
+    config()->set('asaas.account_resolver', InMemoryAccountResolver::class);
+    app()->forgetInstance(AccountResolver::class);
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), token: 'acme-secret-0123456789abcdef0123456789', account: 'acme')->assertOk();
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::WEBHOOK_TOKEN, account: 'acme')->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::WEBHOOK_TOKEN, account: 'tenant-a')->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::WEBHOOK_TOKEN)->assertOk();
+
+    Event::assertDispatched(WebhookReceived::class, fn (WebhookReceived $received): bool => $received->webhook->account === 'acme');
+});
+
+it('refuses every delivery when no token is configured and the account has none', function (): void {
+    config()->set('asaas.webhooks.token');
+    Event::fake();
+
+    deliver(TestCase::fixture('webhook-event'), token: '')->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::WEBHOOK_TOKEN, account: 'tenant-a')->assertStatus(401);
+    deliver(TestCase::fixture('webhook-event'), token: TestCase::TENANT_B_TOKEN, account: 'tenant-b')->assertOk();
+
+    Event::assertDispatchedTimes(WebhookReceived::class, 1);
 });
 
 it('refuses a delivery whose token is missing or wrong', function (): void {
@@ -67,6 +118,7 @@ it('acknowledges a valid event and dispatches it, envelope read and payload kept
             ->and($webhook->dateCreated->getTimezone()->getName())->toBe('America/Sao_Paulo')
             ->and($webhook->accountId)->toBe('47ed0d25-f9fb-4b35-b23a-d8895caf92b7')
             ->and($webhook->ownerId)->toBeNull()
+            ->and($webhook->account)->toBeNull()
             ->and($webhook->payload['payment']['id'])->toBe('pay_080225913252');
 
         return true;

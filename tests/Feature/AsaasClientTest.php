@@ -5,17 +5,22 @@ declare(strict_types=1);
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use SingraWorks\LaravelAsaas\Account;
+use SingraWorks\LaravelAsaas\AccountResolver;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\AsaasServiceProvider;
+use SingraWorks\LaravelAsaas\ConfigAccountResolver;
 use SingraWorks\LaravelAsaas\Connection;
 use SingraWorks\LaravelAsaas\Environment;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidApiKey;
+use SingraWorks\LaravelAsaas\Exceptions\InvalidConfiguration;
 use SingraWorks\LaravelAsaas\Exceptions\ServerError;
 use SingraWorks\LaravelAsaas\Exceptions\UnknownAccount;
 use SingraWorks\LaravelAsaas\Facades\Asaas;
+use SingraWorks\LaravelAsaas\Tests\Support\InMemoryAccountResolver;
 use SingraWorks\LaravelAsaas\Tests\TestCase;
 
-mutates(AsaasClient::class, AsaasServiceProvider::class, Connection::class);
+mutates(AsaasClient::class, AsaasServiceProvider::class, Connection::class, ConfigAccountResolver::class);
 
 it('sends the configured key and user agent as headers', function (): void {
     Http::fake([TestCase::SANDBOX.'/customers/cus_1' => Http::response(TestCase::fixture('customer'))]);
@@ -119,6 +124,35 @@ it('refuses a named account that has no key', function (): void {
 
 it('names the account it cannot find', function (): void {
     expect(fn () => Asaas::for('nobody'))->toThrow(UnknownAccount::class, 'No Asaas account named "nobody"');
+});
+
+it('resolves a named account from wherever the application keeps them', function (): void {
+    InMemoryAccountResolver::$accounts = ['acme' => new Account('legacy-key-without-prefix', Environment::Production)];
+    config()->set('asaas.account_resolver', InMemoryAccountResolver::class);
+    app()->forgetInstance(AccountResolver::class);
+    app()->forgetInstance(AsaasClient::class);
+
+    Http::fake([TestCase::PRODUCTION.'/customers/cus_1' => Http::response(TestCase::fixture('customer'))]);
+
+    Asaas::for('acme')->customers()->find('cus_1');
+
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('access_token', 'legacy-key-without-prefix'));
+
+    expect(fn () => Asaas::for('tenant-a'))->toThrow(UnknownAccount::class);
+});
+
+it('refuses an account resolver that is not one', function (): void {
+    config()->set('asaas.account_resolver', stdClass::class);
+    app()->forgetInstance(AccountResolver::class);
+    app()->forgetInstance(AsaasClient::class);
+
+    expect(fn () => app(AsaasClient::class))
+        ->toThrow(InvalidConfiguration::class, 'asaas.account_resolver must name a class implementing SingraWorks\LaravelAsaas\AccountResolver; got stdClass.');
+
+    config()->set('asaas.account_resolver', 42);
+    app()->forgetInstance(AccountResolver::class);
+
+    expect(fn () => app(AccountResolver::class))->toThrow(InvalidConfiguration::class, 'got int.');
 });
 
 it('retries a dropped connection but not a failed response', function (): void {

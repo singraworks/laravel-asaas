@@ -129,7 +129,7 @@ foreach (Asaas::customers()->cursor(new CustomerFilters(email: 'ana@example.com'
 
 ### Other accounts
 
-`withApiKey()` takes any key and follows its prefix; pass an `Environment` for a key without one. `for()` reaches an account named under `asaas.accounts` in the config. Both return a new client and leave the default one alone.
+`withApiKey()` takes any key and follows its prefix; pass an `Environment` for a key without one. `for()` reaches an account by name. Both return a new client and leave the default one alone.
 
 ```php
 use SingraWorks\LaravelAsaas\Environment;
@@ -137,6 +137,28 @@ use SingraWorks\LaravelAsaas\Environment;
 Asaas::withApiKey($tenant->asaas_key)->customers()->find($id);
 Asaas::withApiKey('legacy-key', Environment::Production)->customers()->find($id);
 Asaas::for('tenant-a')->customers()->find($id);
+```
+
+Names come from `asaas.accounts` in the config by default. When the accounts live in your database, write an `AccountResolver` and name it in `asaas.account_resolver`; `for()`, the webhook endpoint and `asaas:webhook --account` all read from it:
+
+```php
+use SingraWorks\LaravelAsaas\Account;
+use SingraWorks\LaravelAsaas\AccountResolver;
+
+final class TenantAccounts implements AccountResolver
+{
+    public function find(string $name): ?Account
+    {
+        $tenant = Tenant::where('slug', $name)->first();
+
+        return $tenant ? new Account($tenant->asaas_key, webhookToken: $tenant->webhook_secret) : null;
+    }
+}
+```
+
+```php
+// config/asaas.php
+'account_resolver' => App\Billing\TenantAccounts::class,
 ```
 
 ### Webhooks
@@ -182,6 +204,23 @@ final class RecordPayment implements ShouldQueue
 The endpoint checks the `asaas-access-token` header, drops a redelivery it has seen in the last day (`asaas.webhooks.dedupe_ttl`, 0 to turn off), dispatches, and answers 200 at once; queue your listener, because Asaas retries anything slow and pauses the webhook after 15 failures in a row. `$webhook->payment()` maps the payload into a `Payment` only when you call it, so a field the package cannot read fails in your listener as `UnexpectedPayload`, never in the response to Asaas. `$webhook->id` is Asaas's event id, for your own idempotency ledger; `$webhook->payload` is the raw body. `type` is null for an event name the package does not know yet, with the name kept in `$webhook->event`.
 
 To test locally, point a sandbox webhook at the app through a tunnel such as ngrok or Cloudflare Tunnel. `Asaas::webhooks()` also lists, finds, updates and deletes webhooks, and `removeBackoff()` lifts the penalty after a run of failures.
+
+#### Several accounts
+
+The endpoint takes an optional label, `/asaas/webhook/{account}`, so one URL per account tells deliveries apart without any lookup. `php artisan asaas:webhook --account=acme` registers `route('asaas.webhook', ['account' => 'acme'])` on that account, with its own `webhookToken` when it has one and the shared token otherwise, and each event arrives with `$webhook->account === 'acme'`. A label the resolver does not know is answered 401. The same registration from code, say when a tenant signs up:
+
+```php
+use SingraWorks\LaravelAsaas\Webhooks\WebhookRegistration;
+
+Asaas::for($tenant->slug)->webhooks()->register(new WebhookRegistration(
+    url: route('asaas.webhook', ['account' => $tenant->slug]),
+    email: $tenant->billing_email,
+    authToken: $tenant->webhook_secret,
+    name: config('app.name'),
+));
+```
+
+`register()` finds the webhook Asaas already posts to that URL and updates it, or creates one, and returns which it did. The label is the only thing the package uses to tell accounts apart: Asaas offers no call that tells a key which account it belongs to, so `$webhook->accountId`, Asaas's own id for the account, is there to read but not to look up.
 
 ### Errors
 

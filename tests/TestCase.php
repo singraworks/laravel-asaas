@@ -22,6 +22,8 @@ abstract class TestCase extends Orchestra
 
     public const string WEBHOOK_TOKEN = 'whsec_test_0123456789abcdef0123456789abcdef';
 
+    public const string TENANT_B_TOKEN = 'whsec_tenant_b_0123456789abcdef0123456789';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -59,6 +61,7 @@ abstract class TestCase extends Orchestra
         $app['config']->set('asaas.webhooks.token', self::WEBHOOK_TOKEN);
         $app['config']->set('asaas.accounts', [
             'tenant-a' => ['api_key' => self::PRODUCTION_KEY],
+            'tenant-b' => ['api_key' => self::SANDBOX_KEY, 'webhook_token' => self::TENANT_B_TOKEN],
             'explicit' => ['api_key' => 'legacy-key-without-prefix', 'environment' => 'production'],
         ]);
     }

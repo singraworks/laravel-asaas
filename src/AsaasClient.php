@@ -23,12 +23,9 @@ final readonly class AsaasClient
      */
     public const string TIMEZONE = 'America/Sao_Paulo';
 
-    /**
-     * @param array<string, array{api_key?: null|string, environment?: null|string}> $accounts the `asaas.accounts` config
-     */
     public function __construct(
         private Connection $connection,
-        private array $accounts = [],
+        private AccountResolver $accounts,
     ) {}
 
     public function withApiKey(#[SensitiveParameter] string $apiKey, ?Environment $environment = null): self
@@ -37,23 +34,19 @@ final readonly class AsaasClient
     }
 
     /**
-     * A named account from `asaas.accounts`.
+     * A named account, from `asaas.accounts` or wherever `AccountResolver` reads.
      *
      * @throws UnknownAccount
      */
     public function for(string $account): self
     {
-        if (! isset($this->accounts[$account])) {
+        $found = $this->accounts->find($account);
+
+        if (! $found instanceof Account) {
             throw UnknownAccount::named($account);
         }
 
-        $settings = $this->accounts[$account];
-        $environment = $settings['environment'] ?? null;
-
-        return $this->withApiKey(
-            $settings['api_key'] ?? '',
-            $environment === null ? null : Environment::from($environment),
-        );
+        return $this->withApiKey($found->apiKey, $found->environment);
     }
 
     /**

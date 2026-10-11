@@ -11,6 +11,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
 use SingraWorks\LaravelAsaas\Console\RegisterWebhook;
+use SingraWorks\LaravelAsaas\Exceptions\InvalidConfiguration;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 
 /**
@@ -24,8 +25,20 @@ final class AsaasServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/asaas.php', 'asaas');
 
+        $this->app->singleton(AccountResolver::class, static function (Application $app): AccountResolver {
+            $class = $app->make(Repository::class)->get('asaas.account_resolver', ConfigAccountResolver::class);
+
+            if (! is_string($class) || ! is_a($class, AccountResolver::class, true)) {
+                throw InvalidConfiguration::accountResolver($class);
+            }
+
+            $resolver = $app->make($class);
+
+            return $resolver instanceof AccountResolver ? $resolver : throw InvalidConfiguration::accountResolver($class);
+        });
+
         $this->app->singleton(AsaasClient::class, static function (Application $app): AsaasClient {
-            /** @var array{api_key: null|string, environment: null|string, user_agent: string, timeout: int, retry: array{times: int, sleep: int}, log_channel: null|string, accounts: array<string, array{api_key?: null|string, environment?: null|string}>} $config */
+            /** @var array{api_key: null|string, environment: null|string, user_agent: string, timeout: int, retry: array{times: int, sleep: int}, log_channel: null|string} $config */
             $config = $app->make(Repository::class)->get('asaas');
 
             $apiKey = $config['api_key'] ?? '';
@@ -42,7 +55,7 @@ final class AsaasServiceProvider extends ServiceProvider
                     $config['retry'],
                     $logChannel === null ? null : $app->make(LogManager::class)->channel($logChannel),
                 ),
-                $config['accounts'],
+                $app->make(AccountResolver::class),
             );
         });
     }
@@ -73,7 +86,7 @@ final class AsaasServiceProvider extends ServiceProvider
         }
 
         $this->app->make(Registrar::class)
-            ->post($webhooks['path'], WebhookController::class)
+            ->post(mb_rtrim($webhooks['path'], '/').'/{account?}', WebhookController::class)
             ->middleware($webhooks['middleware'])
             ->name('asaas.webhook');
     }

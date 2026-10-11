@@ -13,9 +13,10 @@ use SingraWorks\LaravelAsaas\Events\WebhookReceived;
 use SingraWorks\LaravelAsaas\Exceptions\InvalidWebhook;
 
 /**
- * The endpoint Asaas posts events to. Checks the shared token, drops a
- * redelivery it has seen, dispatches `WebhookReceived`, and answers 200
- * at once; the work belongs to listeners.
+ * The endpoint Asaas posts events to, at `asaas/webhook/{account?}`. Checks
+ * the secret the account label calls for, drops a redelivery it has seen,
+ * dispatches `WebhookReceived`, and answers 200 at once; the work belongs
+ * to listeners.
  */
 final readonly class WebhookController
 {
@@ -23,18 +24,21 @@ final readonly class WebhookController
         private Config $config,
         private Cache $cache,
         private Dispatcher $events,
+        private WebhookTokens $tokens,
     ) {}
 
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, ?string $account = null): JsonResponse
     {
-        if (! hash_equals($this->token(), (string) $request->header('asaas-access-token', ''))) {
+        $expected = $this->tokens->tokenFor($account);
+
+        if ($expected === null || ! hash_equals($expected, (string) $request->header('asaas-access-token', ''))) {
             return new JsonResponse(['error' => 'The asaas-access-token header does not match.'], 401);
         }
 
         try {
             /** @var array<string, mixed> $payload */
             $payload = $request->json()->all();
-            $webhook = WebhookEvent::fromPayload($payload);
+            $webhook = WebhookEvent::fromPayload($payload, $account);
         } catch (InvalidWebhook $invalidWebhook) {
             return new JsonResponse(['error' => $invalidWebhook->getMessage()], 400);
         }
@@ -62,12 +66,5 @@ final readonly class WebhookController
         }
 
         return ! $this->cache->add('asaas:webhook:'.$webhook->id, true, $ttl);
-    }
-
-    private function token(): string
-    {
-        $token = $this->config->get('asaas.webhooks.token');
-
-        return is_string($token) ? $token : '';
     }
 }

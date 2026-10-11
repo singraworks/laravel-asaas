@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use SingraWorks\LaravelAsaas\ConfigAccountResolver;
 
 return [
 
@@ -90,13 +91,19 @@ return [
     | Named accounts
     |--------------------------------------------------------------------------
     |
-    | Extra keys reachable through Asaas::for('name'). Each entry takes the
-    | same `api_key` and `environment` keys as the default account.
+    | Extra keys reachable through Asaas::for('name'), each with the same
+    | `api_key` and `environment` keys as the default account, and an optional
+    | `webhook_token` for deliveries to /asaas/webhook/name; without one they
+    | carry the shared token above. Accounts kept elsewhere, in a database
+    | say, come through your own AccountResolver named below instead; the
+    | default one reads this list.
     |
     */
 
     'accounts' => [
-        // 'tenant-a' => ['api_key' => env('ASAAS_TENANT_A_KEY')],
+        // 'tenant-a' => ['api_key' => env('ASAAS_TENANT_A_KEY'), 'webhook_token' => env('ASAAS_TENANT_A_WEBHOOK_TOKEN')],
     ],
+
+    'account_resolver' => ConfigAccountResolver::class,
 
 ];
