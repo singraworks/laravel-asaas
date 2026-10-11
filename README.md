@@ -32,6 +32,7 @@ php artisan vendor:publish --tag=asaas-config
 One method per Asaas resource, one object per request and response.
 
 ```php
+use SingraWorks\BrFields\Documents\Cpf;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
 use SingraWorks\LaravelAsaas\Data\CustomerFilters;
 use SingraWorks\LaravelAsaas\Data\UpdateCustomer;
@@ -39,13 +40,15 @@ use SingraWorks\LaravelAsaas\Facades\Asaas;
 
 $customer = Asaas::customers()->create(new CreateCustomer(
     name: 'Ana Souza',
-    cpfCnpj: '24971563792',
+    cpfCnpj: Cpf::from('249.715.637-92'),
     email: 'ana@example.com',
 ));
 
-$customer->id;            // 'cus_000005401844'
-$customer->personType;    // PersonType::Individual
-$customer->dateCreated;   // DateTimeImmutable
+$customer->id;                      // 'cus_000005401844'
+$customer->personType;              // PersonType::Individual
+$customer->dateCreated;             // DateTimeImmutable
+$customer->cpfCnpj->formatted();    // '249.715.637-92'
+$customer->cpfCnpj->redacted();     // '***.715.637-**'
 
 Asaas::customers()->find($customer->id);
 Asaas::customers()->update($customer->id, new UpdateCustomer(mobilePhone: '11999999999'));
@@ -54,6 +57,18 @@ Asaas::customers()->restore($customer->id);
 ```
 
 A request object sends only the fields you set. `UpdateCustomer` leaves the rest untouched on the Asaas side, exactly as the API's `PUT` does.
+
+#### Documents
+
+`cpfCnpj` is a `Cpf` or `Cnpj` from [`singraworks/br-fields`](https://github.com/singraworks/br-fields), both ways. Building one checks the number, so an invalid document throws `InvalidDocument` where you can still tell the person what is wrong, and never reaches Asaas; on the wire it travels as bare digits whatever punctuation it came with. `Document::from()` picks the kind by length when a field may hold either. For input that arrives through a request, [`singraworks/laravel-br-fields`](https://github.com/singraworks/laravel-br-fields) has the matching validation rules with translated messages.
+
+```php
+use SingraWorks\LaravelAsaas\Support\Document;
+
+$request->validate(['document' => ['required', new CpfOrCnpj]]);
+
+new CreateCustomer(name: $request->name, cpfCnpj: Document::from($request->document));
+```
 
 ### Payments
 

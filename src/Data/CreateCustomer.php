@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace SingraWorks\LaravelAsaas\Data;
 
+use SingraWorks\BrFields\Documents\Cnpj;
+use SingraWorks\BrFields\Documents\Cpf;
+use SingraWorks\LaravelAsaas\Support\Document;
+use Spatie\LaravelData\Attributes\WithTransformer;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -18,7 +22,8 @@ final class CreateCustomer extends Data
      */
     public function __construct(
         public string $name,
-        public string $cpfCnpj,
+        #[WithTransformer(Document::class)]
+        public Cpf|Cnpj $cpfCnpj,
         public string|Optional $email = new Optional,
         public string|Optional $phone = new Optional,
         public string|Optional $mobilePhone = new Optional,

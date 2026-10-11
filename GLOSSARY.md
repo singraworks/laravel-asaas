@@ -42,6 +42,10 @@ _Avoid_: DTO, payload (that is the array it becomes), params
 What a resource method returns, built from Asaas's JSON: `Customer`. A field Asaas left out is null.
 _Avoid_: model (that is Eloquent's word), entity, resource
 
+**Document**:
+A CPF or CNPJ, as the `Cpf` and `Cnpj` value objects of `singraworks/br-fields`. Asaas keeps both in one `cpfCnpj` field; `Support\Document` tells them apart and carries them on and off the wire. An instance is proof the number checks out.
+_Avoid_: tax id, taxpayer number, cpf/cnpj as a string
+
 **Page**:
 One page of a list, with Asaas's envelope: items, `totalCount`, `hasMore`, `limit`, `offset`. `list()` returns one; `cursor()` walks them all lazily.
 _Avoid_: paginator, collection (that is the LazyCollection the cursor returns)

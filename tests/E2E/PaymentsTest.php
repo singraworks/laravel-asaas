@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use SingraWorks\BrFields\Documents\Cpf;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
 use SingraWorks\LaravelAsaas\Data\CreatePayment;
@@ -17,7 +18,7 @@ use SingraWorks\LaravelAsaas\Facades\Asaas;
 it('takes a Pix payment through its life, from creation to restore', function (): void {
     $reference = self::reference();
 
-    $customer = Asaas::customers()->create(new CreateCustomer(name: 'E2E '.$reference, cpfCnpj: '24971563792', notificationDisabled: true));
+    $customer = Asaas::customers()->create(new CreateCustomer(name: 'E2E '.$reference, cpfCnpj: Cpf::generate(), notificationDisabled: true));
     $this->customers[] = $customer->id;
 
     $dueDate = new DateTimeImmutable('+7 days');
@@ -91,7 +92,7 @@ it('takes a Pix payment through its life, from creation to restore', function ()
 it('reads the identification field of a boleto', function (): void {
     $reference = self::reference();
 
-    $customer = Asaas::customers()->create(new CreateCustomer(name: 'E2E '.$reference, cpfCnpj: '24971563792', notificationDisabled: true));
+    $customer = Asaas::customers()->create(new CreateCustomer(name: 'E2E '.$reference, cpfCnpj: Cpf::generate(), notificationDisabled: true));
     $this->customers[] = $customer->id;
 
     $payment = Asaas::payments()->create(new CreatePayment(

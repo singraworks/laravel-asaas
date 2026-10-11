@@ -8,6 +8,7 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use SingraWorks\BrFields\Documents\Cpf;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Connection;
 use SingraWorks\LaravelAsaas\Data\CreateCustomer;
@@ -76,7 +77,7 @@ it('turns a successful body it cannot map into UnexpectedResponse and logs it', 
     Http::fake([TestCase::SANDBOX.'/customers' => Http::response(['object' => 'customer'], 200)]);
 
     try {
-        Asaas::customers()->create(new CreateCustomer(name: 'Ana', cpfCnpj: '24971563792'));
+        Asaas::customers()->create(new CreateCustomer(name: 'Ana', cpfCnpj: Cpf::from('24971563792')));
     } catch (UnexpectedResponse $unexpectedResponse) {
         expect($unexpectedResponse)->toBeInstanceOf(AsaasException::class)
             ->and($unexpectedResponse->getMessage())->toStartWith('Asaas answered with a body the package cannot read: ')

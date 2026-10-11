@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SingraWorks\LaravelAsaas\Data;
 
 use DateTimeImmutable;
+use SingraWorks\BrFields\Documents\Cnpj;
+use SingraWorks\BrFields\Documents\Cpf;
 use SingraWorks\LaravelAsaas\AsaasClient;
 use SingraWorks\LaravelAsaas\Enums\PersonType;
+use SingraWorks\LaravelAsaas\Support\Document;
 use Spatie\LaravelData\Attributes\WithCast;
 use Spatie\LaravelData\Casts\DateTimeInterfaceCast;
 use Spatie\LaravelData\Data;
@@ -23,7 +26,8 @@ final class Customer extends Data
         #[WithCast(DateTimeInterfaceCast::class, format: 'Y-m-d', timeZone: AsaasClient::TIMEZONE)]
         public DateTimeImmutable $dateCreated,
         public bool $deleted = false,
-        public ?string $cpfCnpj = null,
+        #[WithCast(Document::class)]
+        public Cpf|Cnpj|null $cpfCnpj = null,
         public ?PersonType $personType = null,
         public ?string $email = null,
         public ?string $phone = null,
