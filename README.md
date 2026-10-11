@@ -272,6 +272,8 @@ composer ci:check       # what CI runs
 
 `composer test:e2e` calls the Asaas sandbox and stays out of `composer test` and CI, since its results are checked in the Asaas panel. Export `ASAAS_SANDBOX_API_KEY` with a `$aact_hmlg_` key first (`.env.e2e` is gitignored for keeping it): without one the suite skips, and with a production key it refuses to run. Each test names what it creates `E2E e2e-<timestamp>` and deletes it when it finishes.
 
+One e2e test receives real deliveries: it serves the package behind PHP's built-in server, opens a tunnel to it, registers that URL on the sandbox, creates and deletes a payment, and waits up to 90 seconds for `PAYMENT_CREATED` and `PAYMENT_DELETED` to arrive. It needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (no account) or [`ngrok`](https://ngrok.com/download) (auth token configured) on the machine and skips otherwise; `ASAAS_E2E_TUNNEL=cloudflared|ngrok` picks one when both are present. It deletes its webhook when done, so a run never leaves the sandbox posting into the void.
+
 Thresholds are in [`composer.json`](composer.json). Coverage needs [pcov](https://github.com/krakjoe/pcov) or Xdebug. CI runs the gate for every pairing of PHP 8.4 or 8.5 with Laravel 12 or 13, each against both the lowest and the highest dependency sets. Domain terms are in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## License
