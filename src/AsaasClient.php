@@ -56,6 +56,14 @@ final readonly class AsaasClient
         );
     }
 
+    /**
+     * The environment this client's key belongs to.
+     */
+    public function environment(): Environment
+    {
+        return $this->connection->environment;
+    }
+
     public function customers(): Customers
     {
         return new Customers($this->connection);

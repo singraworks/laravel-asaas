@@ -10,6 +10,7 @@ use Illuminate\Contracts\Routing\Registrar;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
+use SingraWorks\LaravelAsaas\Console\RegisterWebhook;
 use SingraWorks\LaravelAsaas\Webhooks\WebhookController;
 
 /**
@@ -53,6 +54,10 @@ final class AsaasServiceProvider extends ServiceProvider
         ], 'asaas-config');
 
         $this->registerWebhookRoute();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([RegisterWebhook::class]);
+        }
     }
 
     /**

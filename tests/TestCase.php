@@ -34,7 +34,7 @@ abstract class TestCase extends Orchestra
      *
      * @return array<string, mixed>
      */
-    protected static function fixture(string $name): array
+    final public static function fixture(string $name): array
     {
         /** @var array<string, mixed> */
         return json_decode((string) file_get_contents(__DIR__.'/Fixtures/'.$name.'.json'), true, flags: JSON_THROW_ON_ERROR);

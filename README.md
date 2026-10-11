@@ -149,20 +149,14 @@ Set the shared secret, and the route exists; without it there is no endpoint, si
 ASAAS_WEBHOOK_TOKEN=whsec_...   # 32 to 255 characters, no whitespace
 ```
 
-Register the same URL and secret with Asaas, from the panel or through the API:
+Then register the endpoint on Asaas, with the same secret:
 
-```php
-use SingraWorks\LaravelAsaas\Data\CreateWebhook;
-use SingraWorks\LaravelAsaas\Enums\EventType;
-
-Asaas::webhooks()->create(new CreateWebhook(
-    name: 'Orders',
-    url: route('asaas.webhook'),            // POST /asaas/webhook by default
-    email: 'ops@example.com',               // Asaas writes here when deliveries fail
-    events: [EventType::PaymentReceived, EventType::PaymentOverdue],
-    authToken: config('asaas.webhooks.token'),
-));
+```bash
+php artisan asaas:webhook                   # registers route('asaas.webhook') for every PAYMENT_* event
+php artisan asaas:webhook --url=https://abc.ngrok.app/asaas/webhook --event=PAYMENT_RECEIVED --event=PAYMENT_OVERDUE
 ```
+
+It asks for an email, or reads `ASAAS_WEBHOOK_EMAIL`; Asaas writes there when deliveries fail. Run it again after a change, or after Asaas pauses the webhook, and it updates the one it finds for that URL instead of creating another. The same can be done by hand through `Asaas::webhooks()->create(new CreateWebhook(...))`.
 
 Then listen. Every accepted delivery dispatches `WebhookReceived` once:
 
