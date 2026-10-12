@@ -10,6 +10,6 @@ final class UnknownAccount extends InvalidArgumentException implements AsaasExce
 {
     public static function named(string $name): self
     {
-        return new self(sprintf('No Asaas account named "%s" is configured under asaas.accounts.', $name));
+        return new self(sprintf('No Asaas account named "%s": the AccountResolver in asaas.account_resolver does not know it.', $name));
     }
 }

@@ -114,11 +114,11 @@ it('registers an account with its own token when it has one', function (): void 
         && $request['authToken'] === TestCase::TENANT_B_TOKEN);
 });
 
-it('refuses an account that is not configured', function (): void {
+it('refuses an account the resolver does not know', function (): void {
     Http::fake();
 
     $this->artisan('asaas:webhook', ['--account' => 'nobody', '--email' => 'ops@example.com'])
-        ->expectsOutputToContain('No Asaas account named "nobody" is configured')
+        ->expectsOutputToContain('No Asaas account named "nobody": the AccountResolver')
         ->assertFailed();
 
     Http::assertNothingSent();

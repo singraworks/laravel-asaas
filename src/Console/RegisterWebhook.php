@@ -15,13 +15,13 @@ use SingraWorks\LaravelAsaas\Webhooks\WebhookTokens;
 
 /**
  * Registers the package's endpoint as a webhook on Asaas, for the default
- * account or one named in `asaas.accounts`, through `Webhooks::register()`,
- * so running it twice never makes two webhooks.
+ * account or one the `AccountResolver` knows by name, through
+ * `Webhooks::register()`, so running it twice never makes two webhooks.
  */
 final class RegisterWebhook extends Command
 {
     protected $signature = 'asaas:webhook
-        {--account= : A name under asaas.accounts to register for; the default account otherwise}
+        {--account= : An account name the AccountResolver knows; the default account otherwise}
         {--url= : Where Asaas should post; the asaas.webhook route by default}
         {--name= : The webhook name on Asaas; the application name by default}
         {--email= : Where Asaas reports failed deliveries; asaas.webhooks.email by default}

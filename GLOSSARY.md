@@ -37,7 +37,7 @@ _Avoid_: transport, adapter, http
 _Avoid_: mode, stage, homolog (Asaas's own word for sandbox, kept only in the `$aact_hmlg_` prefix)
 
 **Account**:
-A key the client can switch to: the default one from config, one passed to `withApiKey()`, or a named one reached with `for()`. Named accounts come through the `AccountResolver` contract, `asaas.accounts` by default, a database or anything else once the application binds its own; each is an `Account` with a key, an optional environment and an optional webhook token. An Asaas subaccount is an account here once its key is known.
+A key the client can switch to: the default one from config, one passed to `withApiKey()`, or a named one reached with `for()`. Named accounts come through the `AccountResolver` contract: `asaas.accounts` by default, or a database or anything else through the class the application names in `asaas.account_resolver`; each is an `Account` with a key, an optional environment and an optional webhook token. An Asaas subaccount is an account here once its key is known.
 _Avoid_: tenant (that is the application's word), connection (see above)
 
 **Account label**:

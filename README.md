@@ -375,7 +375,7 @@ The webhook endpoint writes a line per delivery too: `Asaas webhook PAYMENT_RECE
 
 Every line is `debug`: the exception that follows is how the package says something went wrong, and the channel's `level` is where you decide how much of the trace to keep. Bodies hold customer data, so give the channel the retention that data deserves. The API key and request bodies are never logged.
 
-Before any request leaves, `InvalidApiKey` reports a missing key, a key whose prefix contradicts the named environment, or a key with no known prefix and no environment given. `UnknownAccount` reports a `for()` name that is not in the config.
+Before any request leaves, `InvalidApiKey` reports a missing key, a key whose prefix contradicts the named environment, or a key with no known prefix and no environment given. `UnknownAccount` reports a `for()` name the `AccountResolver` does not know.
 
 ### Testing your application
 
@@ -399,9 +399,9 @@ composer test:e2e       # against the real sandbox; needs ASAAS_SANDBOX_API_KEY
 composer ci:check       # what CI runs
 ```
 
-`composer test:e2e` calls the Asaas sandbox and stays out of `composer test` and CI, since its results are checked in the Asaas panel. Export `ASAAS_SANDBOX_API_KEY` with a `$aact_hmlg_` key first (`.env.e2e` is gitignored for keeping it): without one the suite skips, and with a production key it refuses to run. Each test names what it creates `E2E e2e-<timestamp>` and deletes it when it finishes.
+`composer test:e2e` calls the Asaas sandbox and stays out of `composer test` and CI, since its results are checked in the Asaas panel. Export `ASAAS_SANDBOX_API_KEY` with a `$aact_hmlg_` key first (`.env.e2e` is gitignored for keeping it): without one the suite skips, and with a production key it refuses to run. Each test names what it creates `E2E e2e-<timestamp>` and deletes it when it finishes, except bills, which Asaas does not let anyone delete.
 
-One e2e test receives real deliveries: it serves the package behind PHP's built-in server, opens a tunnel to it, registers that URL on the sandbox, creates and deletes a payment, and waits up to 90 seconds for `PAYMENT_CREATED` and `PAYMENT_DELETED` to arrive, each stored and processed once. It needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (no account) or [`ngrok`](https://ngrok.com/download) (auth token configured) on the machine and skips otherwise; `ASAAS_E2E_TUNNEL=cloudflared|ngrok` picks one when both are present. It deletes its webhook when done, so a run never leaves the sandbox posting into the void.
+One e2e test receives real deliveries: it serves the package behind PHP's built-in server, opens a tunnel to it, registers that URL on the sandbox, creates and deletes a payment and a subscription (and pays a bill, given a boleto line, see below), and waits up to 90 seconds for their `PAYMENT_*`, `SUBSCRIPTION_*` and `BILL_CREATED` events to arrive, the payment's each stored and processed once. It needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (no account) or [`ngrok`](https://ngrok.com/download) (auth token configured) on the machine and skips otherwise; `ASAAS_E2E_TUNNEL=cloudflared|ngrok` picks one when both are present. It deletes its webhook when done, so a run never leaves the sandbox posting into the void.
 
 The bill test pays a real sandbox boleto, so it needs one: export the digitable line of a sandbox boleto as `ASAAS_E2E_BILL_IDENTIFICATION_FIELD`; without it the test skips, and the delivery test leaves bills out. The test cancels the bill when Asaas still allows it; a bill that went through spends the line, and the next run needs a new one. It does not pass yet.[^bills-sandbox]
 
